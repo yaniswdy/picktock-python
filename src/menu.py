@@ -1,0 +1,358 @@
+from fltk import *
+from affichage import bouton_relief
+from plateau import generer_plateau
+from game import boucle_jeu
+from sauvegarde import charger_partie, profilplayer
+from config import *
+from config import LARGEUR, HAUTEUR
+import json
+
+def afficher_menu():
+    """
+    Sert a afficher le menu du jeu a l'écran
+    n'a pas de parametre et ne renvoie rien
+    """
+    efface_tout()
+
+    # Titre + ombre
+    texte(LARGEUR//2 + 3, 83, "PICKTOK !",
+          taille=65, couleur="#1b1b1b", ancrage="center")
+    texte(LARGEUR//2, 80, "PICKTOK !",
+          taille=65, couleur="#d4b88c", ancrage="center")
+
+    texte(LARGEUR//2, 150, "Menu Principal",
+          taille=32, couleur="#3a3a3a", ancrage="center")
+
+    boutons = [
+        ("Solo", 240),
+        ("Multijoueur", 310),
+        ("Hard Mode", 380),
+        ("Charger sauvegarde", 450),
+        ("Règles du jeu", 520),
+        ("Classement", 590),
+        ("Quitter", 660)
+    ]
+
+    for label, y in boutons:
+        bouton_relief(LARGEUR//2 - 160, y - 30,
+                      LARGEUR//2 + 160, y + 30, label)
+
+    mise_a_jour()
+
+def afficher_page_sauvegardes():
+    """
+    sert a afficher la page de sélection des sauvegardes et attend un clic utilisateur.
+
+    La fonction bloque l’exécution jusqu’à ce que l’utilisateur
+    clique sur l’une des sauvegardes ou sur le bouton "Retour au menu".
+
+    Retour :
+        "solo"   : si l’utilisateur choisit la sauvegarde SOLO
+        "multi"  : si l’utilisateur choisit la sauvegarde MULTI
+        "hard"   : si l’utilisateur choisit la sauvegarde HARD MODE
+        "retour" : si l’utilisateur clique sur le bouton Retour
+    """
+    efface_tout()
+
+    texte(LARGEUR//2, 120, "Charger une sauvegarde",
+          taille=40, couleur="black", ancrage="center")
+
+    # Boutons des trois slots
+    bouton_relief(300, 250, 900, 310, "Sauvegarde SOLO")
+    bouton_relief(300, 330, 900, 390, "Sauvegarde MULTI")
+    bouton_relief(300, 410, 900, 470, "Sauvegarde HARD MODE")
+
+    # Bouton retour
+    bouton_relief(300, 520, 900, 580, "Retour au menu")
+
+    mise_a_jour()
+
+    while True:
+        ev = attend_ev()
+
+        if type_ev(ev) == "Quitte":
+            ferme_fenetre()
+            exit()
+
+        if type_ev(ev) == "ClicGauche":
+            x, y = abscisse(ev), ordonnee(ev)
+
+            # SOLO
+            if 250 <= y <= 310 and 300 <= x <= 900:
+                return "solo"
+
+            # MULTI
+            if 330 <= y <= 390 and 300 <= x <= 900:
+                return "multi"
+
+            # HARD
+            if 410 <= y <= 470 and 300 <= x <= 900:
+                return "hard"
+
+            # RETOUR
+            if 520 <= y <= 580 and 300 <= x <= 900:
+                return "retour"
+
+
+def afficher_classement_solo():
+    """
+    Ouvre le fichier "player.json" en mode lecture puis grace à json.load(f) il convertit le texte de ce fichier pour qu'il soit utilisé en python,
+    On utilise la fonction sorted() pour trier la liste contenue dans la variable "players" :
+        - en fonction des points,
+        - et dans l'ordre décroissant.
+    Puis on utilise une boucle "for" pour créer le classement.
+    La couleur et la taille du texte change en fonction de la position du joueur dans le classement.
+    """
+    with open("player.json", "r") as f:
+        players = json.load(f)
+        
+    efface_tout()  
+    joueurs_trier = sorted(players, key=lambda x: x["pts"], reverse=True)
+    
+    #Titre de la page
+    texte(LARGEUR//2, 90, "Classement SOLO", taille=40, couleur="black", ancrage="center")
+    
+    #Podium de couleur 
+    couleurs = ["gold", "grey", "brown"] 
+    tailles = [35, 30, 25]
+
+    for i, players in enumerate(joueurs_trier):
+        couleur = couleurs[i] if i < 3 else "black"
+        taille = tailles[i] if i < 3 else 20
+        y = 180 + 60 * i if i < 3 else 360 + 50 * (i - 3)
+        texte(LARGEUR//2, y, f"{i+1}. {players['pseudo']} {players['pts']} pts",
+              taille=taille, couleur=couleur, ancrage="center")
+    
+    bouton_relief(30, 30, 200, 80, "Retour")
+    
+    mise_a_jour()
+
+    while True:
+        ev = attend_ev()
+        if type_ev(ev) == "Quitte":
+            ferme_fenetre()
+            exit()
+        if type_ev(ev) == "ClicGauche":
+            x, y = abscisse(ev), ordonnee(ev)
+            if 30 <= x <= 30 + 200 and 30 <= y <= 30 + 80:
+                return    
+            
+
+def boucle_menu():
+    """
+    Cette fonction permet de choisir un bouton dans le menu et de l’exécuter.
+    La fonction ne prend aucun paramètre et ne retourne rien.
+    """
+    afficher_menu()
+
+    while True:
+        ev = attend_ev()
+
+        if type_ev(ev) == "Quitte":
+            ferme_fenetre()
+            exit()
+
+        if type_ev(ev) == "ClicGauche":
+            x, y = abscisse(ev), ordonnee(ev)
+
+            # SOLO
+            if 240-30 <= y <= 240+30 and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
+                choix = afficher_page_difficulte()
+                if choix is None :
+                    afficher_menu()
+                    continue
+
+                plateau = generer_plateau(choix)
+                boucle_jeu(plateau, difficulte=choix, callback_retour_menu=afficher_menu)
+                continue
+
+            # MULTI
+            elif 310-30 <= y <= 310+30 and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
+                choix = afficher_page_difficulte()
+                if choix is None :
+                    afficher_menu()
+                    continue
+
+                plateau = generer_plateau(choix)
+                boucle_jeu(plateau, difficulte=choix, multijoueur=True, callback_retour_menu=afficher_menu)
+                continue
+
+            # HARD MODE
+            elif 380-30 <= y <= 380+30 and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
+                choix = afficher_page_difficulte()
+                if choix is None :
+                    afficher_menu()
+                    continue
+
+                plateau = generer_plateau(choix)
+                boucle_jeu(plateau, difficulte=choix, hard_mode=True, callback_retour_menu=afficher_menu)
+                continue
+            # CHARGER SAUVEGARDE
+            elif 450-30 <= y <= 450+30 and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
+                choix = afficher_page_sauvegardes()
+
+                if choix == "solo":
+                    fichier = "sauvegarde_solo.json"
+                elif choix == "multi":
+                    fichier = "sauvegarde_multi.json"
+                elif choix == "hard":
+                    fichier = "sauvegarde_hard.json"
+                else:
+                    afficher_menu()
+                    continue
+
+                sauvegarde = charger_partie(fichier)
+
+                if sauvegarde is not None:
+                    (plateau, ratelier, hard_mode, multijoueur,
+                     joueur_actif, score_j1, score_j2) = sauvegarde
+
+                    boucle_jeu(
+                        plateau,
+                        callback_retour_menu=afficher_menu,
+                        difficulte=choix,
+                        hard_mode=hard_mode,
+                        multijoueur=multijoueur,
+                        joueur_actif=joueur_actif,
+                        score_j1=score_j1,
+                        score_j2=score_j2,
+                        ratelier=ratelier
+                    )
+
+                afficher_menu()
+
+
+            # REGLES
+            elif 520-30 <= y <= 520+30 and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
+                afficher_page_regles()
+                afficher_menu()
+                
+            #CLASSEMENT
+            elif 590-30 <= y <= 590+30 and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
+                afficher_classement_solo()
+                afficher_menu()
+
+            # QUITTER
+            elif 660-30 <= y <= 660+30 and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
+                ferme_fenetre()
+                exit()
+
+
+def afficher_page_regles():
+    """
+    Sert a afficher la page des règles du jeu PICKTOK et attend une action utilisateur.
+
+    La fonction bloque l’exécution jusqu’à ce que l’utilisateur
+    clique sur le bouton « Retour » ou ferme la fenêtre.
+
+    Retour :
+        Aucun (retour au menu après un clic sur « Retour »).
+
+    """
+    efface_tout()
+
+    texte(LARGEUR//2, 70, "Règles du jeu – PICKTOK",
+          taille=38, couleur="black", ancrage="center")
+
+    y = 140
+    inter = 28  # espacement compact
+
+    def L(txt, t=20, col="black"):
+        nonlocal y
+        texte(LARGEUR//2, y, txt, taille=t, couleur=col, ancrage="center")
+        y += inter
+
+    # --- CONTENU COMPACT ---
+    L("PRINCIPE DU JEU", 26, "red")
+    L("Plateau 10×8 avec cases noires et jetons réversibles.")
+    L("Le but : vider le plateau en capturant les jetons.")
+
+    y += 10
+    L("LES JETONS", 26, "red")
+    L("Chaque jeton a 2 faces :")
+    L("• Face pleine : capturable")
+    L("• Face creuse : non capturable")
+    L("Les voisins d’un jeton capturé deviennent capturables.")
+
+    y += 10
+    L("RÂTELIER & POINTS", 26, "red")
+    L("Lorsqu’un jeton est capturé, il va dans le râtelier.")
+    L("3 jetons de même couleur → 1 ou 2 points puis disparition.")
+    L("Si le râtelier se remplit sans triplette → défaite.")
+
+    y += 10
+    L("MODE SOLO", 26, "red")
+    L("• Capturer les jetons jusqu'à vider le plateau.")
+    L("• Plateau vidé = victoire.")
+    L("• Râtelier plein sans triplette = défaite.")
+
+    y += 10
+    L("MODE MULTIJOUEUR", 26, "red")
+    L("• Les joueurs jouent chacun leur tour.")
+    L("• Une triplette → points pour le joueur actif.")
+    L("• Râtelier plein sans triplette = joueur perd.")
+    L("• Fin du jeu : plateau vide ou défaite d'un joueur.")
+    L("• Compare les scores : victoire / défaite / égalité.")
+
+    # --- Bouton retour ---
+    bouton_relief(30, 30, 200, 80, "Retour")
+
+    mise_a_jour()
+
+    # Boucle d'attente clic
+    while True:
+        ev = attend_ev()
+        if type_ev(ev) == "Quitte":
+            ferme_fenetre()
+            exit()
+        if type_ev(ev) == "ClicGauche":
+            x, yy = abscisse(ev), ordonnee(ev)
+            if 30 <= x <= 200 and 30 <= yy <= 80:
+                return
+
+def afficher_page_difficulte():
+    """ Sert a afficher la page de difficulté contenant les boutons Facile , moyens , difficiles et retours
+        Attend un clic de l'utilisateur et n'a pas de parametre
+        retour "facile" , "moyen" ou "difficile" selon le bouton cliqué
+        et None si l'utilisateur clique sur Retour """
+    efface_tout()
+
+    texte(LARGEUR//2, 120, "Choisir la difficulté",
+          taille=40, couleur="black", ancrage="center")
+
+    # Boutons
+    bouton_relief(LARGEUR//2 - 200, 250, LARGEUR//2 + 200, 320, "Facile")
+    bouton_relief(LARGEUR//2 - 200, 350, LARGEUR//2 + 200, 420, "Moyen")
+    bouton_relief(LARGEUR//2 - 200, 450, LARGEUR//2 + 200, 520, "Difficile")
+
+    # Bouton retour
+    bouton_relief(30, 30, 200, 80, "Retour")
+
+    mise_a_jour()
+
+    while True:
+        ev = attend_ev()
+
+        if type_ev(ev) == "Quitte":
+            ferme_fenetre()
+            exit()
+
+        if type_ev(ev) == "ClicGauche":
+            x, y = abscisse(ev), ordonnee(ev)
+
+            # FACILE
+            if 250 <= y <= 320 and LARGEUR//2 - 200 <= x <= LARGEUR//2 + 200:
+                return "facile"
+
+            # MOYEN
+            if 350 <= y <= 420 and LARGEUR//2 - 200 <= x <= LARGEUR//2 + 200:
+                return "moyen"
+
+            # DIFFICILE
+            if 450 <= y <= 520 and LARGEUR//2 - 200 <= x <= LARGEUR//2 + 200:
+                return "difficile"
+
+            # RETOUR
+            if 30 <= x <= 200 and 30 <= y <= 80:
+                return None
+
