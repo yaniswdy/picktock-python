@@ -194,15 +194,19 @@ def afficher_plateau(plateau, ratelier,
         x, y = 600, 400
         taille = 125
         if multijoueur :
-            Joueur_gagnant = "Joueur 1" if score_j1 > score_j2 else "Joueur 2"
-            if score_j1 > score_j2 :
+            if game_over:
+                # Le joueur actif vient de remplir le râtelier : il perd,
+                # l'autre joueur gagne (quel que soit le score).
+                Joueur_gagnant = "Joueur 2" if joueur_actif == 1 else "Joueur 1"
+            elif score_j1 > score_j2 :
                 Joueur_gagnant = "Joueur 1"
             elif score_j2 > score_j1 :
                 Joueur_gagnant = "Joueur 2"
-            else : Joueur_gagnant = False
+            else :
+                Joueur_gagnant = None  # plateau vidé avec des scores égaux
 
-            txt = "EGALITE" if game_over or not Joueur_gagnant else "VICTOIRE DU \n"+   Joueur_gagnant
-            col = "green" if Joueur_gagnant and victoire else "Yellow"
+            txt = "VICTOIRE DU \n" + Joueur_gagnant if Joueur_gagnant else "EGALITE"
+            col = "green" if Joueur_gagnant else "yellow"
             for dx, dy in [(-2,-2),(-2,2),(2,-2),(2,2)]:
                 texte(x+dx, y+dy, txt, taille=taille, couleur="black", ancrage="center")
             texte(x, y, txt, taille=taille, couleur=col, ancrage="center")
