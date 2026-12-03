@@ -2,10 +2,9 @@ from fltk import *
 from affichage import afficher_plateau, bouton_relief
 from plateau import voisins, plateau_vide
 from ratelier import verifier_ratelier
-from sauvegarde import sauvegarder_partie, charger_partie
+from sauvegarde import sauvegarder_partie, charger_partie, mettre_a_jour_classement
 from utils import clic_to_case
 from config import *
-import json
 from sauvegarde import profilplayer
 
 
@@ -79,7 +78,7 @@ def boucle_jeu(plateau,difficulte="moyen", hard_mode=False, multijoueur=False,
 
                 # 1) Sauvegarde
                 sauvegarder_partie(
-                    f"sauvegarde_{mode_sauvegarde}.json",
+                    chemin_sauvegarde(mode_sauvegarde),
                     plateau,
                     ratelier,
                     hard_mode,
@@ -115,14 +114,9 @@ def boucle_jeu(plateau,difficulte="moyen", hard_mode=False, multijoueur=False,
 
                         if len(ratelier) >= TAILLE_RATELIER:
                             game_over = True
-                            with open("player.json", "r") as f:
-                                players = json.load(f)
-                            for joueur in players:
-                                if joueur["pseudo"] == pseudo:
-                                    if joueur["pts"] < score_j1:
-                                        joueur["pts"] = score_j1
-                                        with open("player.json", "w") as f:
-                                            json.dump(players, f)
+                            # Le classement ne concerne que les parties à un joueur
+                            if not multijoueur:
+                                mettre_a_jour_classement(pseudo, score_j1)
 
                         for vy, vx in voisins(lig, col):
                             vet, vcoul = plateau[vy][vx]
@@ -131,15 +125,8 @@ def boucle_jeu(plateau,difficulte="moyen", hard_mode=False, multijoueur=False,
 
                         victoire = plateau_vide(plateau)
                         
-                        if victoire :
-                            with open("player.json", "r") as f:
-                                players = json.load(f)
-                            for joueur in players:
-                                if joueur["pseudo"] == pseudo:
-                                    if joueur["pts"] < score_j1:
-                                        joueur["pts"] = score_j1
-                                        with open("player.json", "w") as f:
-                                            json.dump(players, f)
+                        if victoire and not multijoueur:
+                            mettre_a_jour_classement(pseudo, score_j1)
                             
                             
                         if multijoueur and not game_over and not victoire:

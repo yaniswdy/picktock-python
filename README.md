@@ -5,7 +5,7 @@ Le but : vider un plateau de jetons de couleur en formant des triplettes dans un
 
 > Projet universitaire de L1 réalisé en solo (Université Gustave Eiffel).
 
-![Partie en cours](docs/captures/jeu.png)
+![Partie complète jusqu'à la victoire](docs/captures/partie.gif)
 
 ## Fonctionnalités
 
@@ -13,7 +13,7 @@ Le but : vider un plateau de jetons de couleur en formant des triplettes dans un
 - **3 niveaux de difficulté** qui font varier le nombre de cases noires et de couleurs
 - **Plateau généré aléatoirement**, avec vérification qu'il reste jouable (parcours en largeur, pas de zone isolée)
 - **Sauvegarde et chargement** d'une partie (un emplacement par mode, au format JSON)
-- **Profils joueurs et classement** des meilleurs scores
+- **Profils joueurs et classement** des meilleurs scores (parties à un joueur)
 - **Règles intégrées** au jeu, sur deux pages
 
 | Menu principal | Règles du jeu |
@@ -46,13 +46,13 @@ Aucune autre dépendance : la bibliothèque `fltk.py` est fournie dans le dépô
 
 ```bash
 git clone https://github.com/yaniswdy/picktock-python.git
-cd picktock-python/src
-python main.py
+cd picktock-python
+python src/main.py
 ```
 
 Au lancement, le jeu demande votre **pseudo dans le terminal**, puis ouvre la fenêtre de jeu.
 
-> Lancez bien le jeu depuis le dossier `src/` : les profils et les sauvegardes y sont créés.
+Les profils (`player.json`) et les sauvegardes sont créés dans le dossier `src/`, quel que soit le dossier depuis lequel le jeu est lancé.
 
 ## Structure du projet
 
@@ -66,7 +66,7 @@ src/
 ├── affichage.py   # Dessin du plateau, des jetons, du râtelier et du score
 ├── sauvegarde.py  # Sauvegarde / chargement JSON et profils joueurs
 ├── utils.py       # Conversion d'un clic en case de la grille
-├── config.py      # Constantes (taille de la fenêtre, du plateau, couleurs…)
+├── config.py      # Constantes (fenêtre, plateau, couleurs) et chemins des fichiers
 └── fltk.py        # Bibliothèque graphique fournie par l'université
 ```
 
