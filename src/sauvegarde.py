@@ -1,4 +1,5 @@
 import json
+from config import FICHIER_JOUEURS
 
 
 
@@ -69,7 +70,7 @@ def charger_partie(nom_fichier):
         return None
 
 
-def profilplayer(nom_fichier = "player.json"):
+def profilplayer(nom_fichier=FICHIER_JOUEURS):
     """
     Demande le pseudo du joueur qui sera stocké dans la variable "pseudo" puis fait plusieurs choses :
     - Vérifie si le fichier où doivent être stocké les profils des joueurs existe ("player.json"), si oui :
@@ -107,3 +108,25 @@ def profilplayer(nom_fichier = "player.json"):
 
     return pseudo
 
+
+
+def mettre_a_jour_classement(pseudo, score, nom_fichier=FICHIER_JOUEURS):
+    """
+    Enregistre le score du joueur dans le classement s'il bat son meilleur score.
+
+    :param pseudo: pseudo du joueur
+    :param score: score obtenu à la fin de la partie
+    :param nom_fichier: fichier des profils joueurs
+    :return: ne retourne rien
+    """
+    try:
+        with open(nom_fichier, "r") as f:
+            players = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return
+
+    for joueur in players:
+        if joueur["pseudo"] == pseudo and joueur["pts"] < score:
+            joueur["pts"] = score
+            with open(nom_fichier, "w") as f:
+                json.dump(players, f)

@@ -103,8 +103,11 @@ def afficher_classement_solo():
     Puis on utilise une boucle "for" pour créer le classement.
     La couleur et la taille du texte change en fonction de la position du joueur dans le classement.
     """
-    with open("player.json", "r") as f:
-        players = json.load(f)
+    try:
+        with open(FICHIER_JOUEURS, "r") as f:
+            players = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        players = []
         
     efface_tout()  
     joueurs_trier = sorted(players, key=lambda x: x["pts"], reverse=True)
@@ -192,11 +195,11 @@ def boucle_menu():
                 choix = afficher_page_sauvegardes()
 
                 if choix == "solo":
-                    fichier = "sauvegarde_solo.json"
+                    fichier = chemin_sauvegarde("solo")
                 elif choix == "multi":
-                    fichier = "sauvegarde_multi.json"
+                    fichier = chemin_sauvegarde("multi")
                 elif choix == "hard":
-                    fichier = "sauvegarde_hard.json"
+                    fichier = chemin_sauvegarde("hard")
                 else:
                     afficher_menu()
                     continue
