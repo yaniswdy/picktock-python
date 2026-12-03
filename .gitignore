@@ -1,36 +1,16 @@
-### IntelliJ IDEA ###
-out/
-!**/src/main/**/out/
-!**/src/test/**/out/
-
-### Eclipse ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
-bin/
-!**/src/main/**/bin/
-!**/src/test/**/bin/
-
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-
-### VS Code ###
-.vscode/
-
-### Mac OS ###
-.DS_Store
-
-### Ajouts ###
-.idea/
-*.iml
-target/
+# Python
 __pycache__/
-*.class
+*.py[cod]
+.venv/
+venv/
+
+# Données locales du jeu (profils et sauvegardes)
+src/player.json
+src/sauvegarde_*.json
+
+# IDE / système
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

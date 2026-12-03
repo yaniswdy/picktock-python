@@ -240,64 +240,107 @@ def boucle_menu():
 
 def afficher_page_regles():
     """
-    Sert a afficher la page des règles du jeu PICKTOK et attend une action utilisateur.
+    Sert a afficher les règles du jeu PICKTOK, réparties sur deux pages.
 
-    La fonction bloque l’exécution jusqu’à ce que l’utilisateur
-    clique sur le bouton « Retour » ou ferme la fenêtre.
+    Page 1 : principe du jeu, jetons, râtelier et points, fin de partie.
+    Page 2 : modes de jeu, difficultés, sauvegarde et classement.
+
+    Les boutons « Suivant » et « Précédent » permettent de passer d'une page
+    à l'autre. La fonction bloque l'exécution jusqu'à ce que l'utilisateur
+    clique sur « Retour » ou ferme la fenêtre.
 
     Retour :
         Aucun (retour au menu après un clic sur « Retour »).
-
     """
-    efface_tout()
+    page = 1
 
-    texte(LARGEUR//2, 70, "Règles du jeu – PICKTOK",
-          taille=38, couleur="black", ancrage="center")
+    # Coordonnées des boutons (x1, y1, x2, y2)
+    retour = (30, 30, 200, 80)
+    suivant = (LARGEUR - 230, HAUTEUR - 100, LARGEUR - 30, HAUTEUR - 40)
+    precedent = (30, HAUTEUR - 100, 230, HAUTEUR - 40)
 
-    y = 140
-    inter = 28  # espacement compact
+    def dans(bouton, x, y):
+        x1, y1, x2, y2 = bouton
+        return x1 <= x <= x2 and y1 <= y <= y2
 
-    def L(txt, t=20, col="black"):
-        nonlocal y
-        texte(LARGEUR//2, y, txt, taille=t, couleur=col, ancrage="center")
-        y += inter
+    def dessiner_page():
+        efface_tout()
 
-    # --- CONTENU COMPACT ---
-    L("PRINCIPE DU JEU", 26, "red")
-    L("Plateau 10×8 avec cases noires et jetons réversibles.")
-    L("Le but : vider le plateau en capturant les jetons.")
+        texte(LARGEUR//2, 70, "Règles du jeu – PICKTOK",
+              taille=38, couleur="black", ancrage="center")
 
-    y += 10
-    L("LES JETONS", 26, "red")
-    L("Chaque jeton a 2 faces :")
-    L("• Face pleine : capturable")
-    L("• Face creuse : non capturable")
-    L("Les voisins d’un jeton capturé deviennent capturables.")
+        y = 150
+        inter = 30
 
-    y += 10
-    L("RÂTELIER & POINTS", 26, "red")
-    L("Lorsqu’un jeton est capturé, il va dans le râtelier.")
-    L("3 jetons de même couleur → 1 ou 2 points puis disparition.")
-    L("Si le râtelier se remplit sans triplette → défaite.")
+        def L(txt, t=20, col="black"):
+            nonlocal y
+            texte(LARGEUR//2, y, txt, taille=t, couleur=col, ancrage="center")
+            y += inter
 
-    y += 10
-    L("MODE SOLO", 26, "red")
-    L("• Capturer les jetons jusqu'à vider le plateau.")
-    L("• Plateau vidé = victoire.")
-    L("• Râtelier plein sans triplette = défaite.")
+        def titre(txt):
+            nonlocal y
+            y += 15
+            L(txt, 26, "red")
 
-    y += 10
-    L("MODE MULTIJOUEUR", 26, "red")
-    L("• Les joueurs jouent chacun leur tour.")
-    L("• Une triplette → points pour le joueur actif.")
-    L("• Râtelier plein sans triplette = joueur perd.")
-    L("• Fin du jeu : plateau vide ou défaite d'un joueur.")
-    L("• Compare les scores : victoire / défaite / égalité.")
+        if page == 1:
+            titre("PRINCIPE DU JEU")
+            L("Plateau de 10 × 8 cases avec des cases noires et des jetons de couleur.")
+            L("Le but : vider le plateau en capturant tous les jetons.")
 
-    # --- Bouton retour ---
-    bouton_relief(30, 30, 200, 80, "Retour")
+            titre("LES JETONS")
+            L("Chaque jeton a 2 faces :")
+            L("• Face pleine : le jeton est capturable")
+            L("• Face creuse (cercle blanc) : le jeton n'est pas encore capturable")
+            L("Au départ, seuls les jetons de la première ligne sont capturables.")
+            L("Capturer un jeton rend capturables ses voisins (haut, bas, gauche, droite).")
 
-    mise_a_jour()
+            titre("RÂTELIER & POINTS")
+            L("Chaque jeton capturé est placé dans le râtelier (5 places).")
+            L("3 jetons de même couleur forment une triplette : ils disparaissent.")
+            L("Une triplette rapporte 1 point.")
+            L("Bonus : 2 points si le 3e jeton de la triplette arrive en 5e place.")
+
+            titre("FIN DE PARTIE")
+            L("• Plateau vidé = victoire.")
+            L("• Râtelier plein (5 jetons) = défaite.")
+
+            bouton_relief(*suivant, "Suivant >", 20)
+            texte(LARGEUR//2, HAUTEUR - 70, "Page 1 / 2",
+                  taille=18, couleur="#3a3a3a", ancrage="center")
+
+        else:
+            titre("MODE SOLO")
+            L("Capturez les jetons jusqu'à vider le plateau.")
+            L("Votre meilleur score est enregistré dans le classement.")
+
+            titre("MODE MULTIJOUEUR")
+            L("Deux joueurs jouent chacun leur tour sur le même plateau.")
+            L("Une triplette rapporte les points au joueur qui l'a formée.")
+            L("Le joueur qui remplit le râtelier perd la partie.")
+            L("Plateau vidé : le joueur avec le plus de points gagne (ou égalité).")
+
+            titre("HARD MODE")
+            L("Mêmes règles qu'en solo, mais le râtelier est une pile :")
+            L("seul le dernier jeton capturé est visible, avec le nombre de jetons.")
+            L("À vous de retenir les couleurs déjà placées !")
+
+            titre("DIFFICULTÉS")
+            L("Facile : 20 cases noires, 5 couleurs")
+            L("Moyen : 23 cases noires, 6 couleurs")
+            L("Difficile : 26 cases noires, 7 couleurs")
+
+            titre("SAUVEGARDE & CLASSEMENT")
+            L("Le bouton « Sauvegarder » enregistre la partie en cours (un emplacement par mode).")
+            L("Le menu « Classement » affiche les meilleurs scores en solo.")
+
+            bouton_relief(*precedent, "< Précédent", 20)
+            texte(LARGEUR//2, HAUTEUR - 70, "Page 2 / 2",
+                  taille=18, couleur="#3a3a3a", ancrage="center")
+
+        bouton_relief(*retour, "Retour")
+        mise_a_jour()
+
+    dessiner_page()
 
     # Boucle d'attente clic
     while True:
@@ -306,9 +349,15 @@ def afficher_page_regles():
             ferme_fenetre()
             exit()
         if type_ev(ev) == "ClicGauche":
-            x, yy = abscisse(ev), ordonnee(ev)
-            if 30 <= x <= 200 and 30 <= yy <= 80:
+            x, y = abscisse(ev), ordonnee(ev)
+            if dans(retour, x, y):
                 return
+            if page == 1 and dans(suivant, x, y):
+                page = 2
+                dessiner_page()
+            elif page == 2 and dans(precedent, x, y):
+                page = 1
+                dessiner_page()
 
 def afficher_page_difficulte():
     """ Sert a afficher la page de difficulté contenant les boutons Facile , moyens , difficiles et retours
