@@ -375,20 +375,21 @@ def afficher_page_difficulte():
         retour "facile" , "moyen" ou "difficile" selon le bouton cliqué
         et None si l'utilisateur clique sur Retour """
     boutons = {
-        "Facile": (190, 180, 470, 240),
-        "Moyen": (190, 300, 470, 360),
-        "Difficile": (190, 420, 470, 480),
+        "Facile": (590, 180, 870, 240),
+        "Moyen": (590, 300, 870, 360),
+        "Difficile": (590, 420, 870, 480),
         "Retour": BOUTON_RETOUR
     }
     nouvelle_page("Choisir la difficulté")
     for libelle, zone in boutons.items():
         bouton(zone, libelle)
 
+    # Boutons à droite du menu et du plateau : un double-clic n'y choisit rien.
     # Rappel des réglages de tirer_plateau, dans plateau.py
     for y, cases_noires, nb_couleurs in ((180, 20, 5), (300, 23, 6), (420, 26, 7)):
-        ecrire(510, y, f"{cases_noires} cases noires, {nb_couleurs} couleurs", 17, TEXTE_SECONDAIRE)
+        ecrire(230, y, f"{cases_noires} cases noires, {nb_couleurs} couleurs", 17, TEXTE_SECONDAIRE)
         for i in range(nb_couleurs):
-            dessine_pion(526 + i*42, y + 45, COULEURS[i], False, FOND)
+            dessine_pion(246 + i*42, y + 45, COULEURS[i], False, FOND)
     mise_a_jour()
 
     choix = attendre_bouton(boutons)
