@@ -4,16 +4,18 @@ import inspect
 import io
 import json
 import os
+from collections import deque
 from pathlib import Path
 
 import pytest
 
 import sauvegarde
-from config import LARGEUR
+from config import HAUTEUR, LARGEUR
+from conftest import clic
 from sauvegarde import mettre_a_jour_classement, profilplayer
-from test_partie import (MODES, RETOUR, SAUVEGARDER, clic_case, jeu, jouer_menu,
-                         plateau_en_cours, y_menu)
-from test_sauvegarde import saisies, sauver
+from test_partie import (ABANDONNER, MODES, RETOUR, SAUVEGARDER, clic_case, jeu, jouer_menu,
+                         plateau_en_cours)
+from test_sauvegarde import sauver, verifier_classement_vide
 
 PROFILS = b'[{"pseudo": "joueur_a", "pts": 1}]'
 ANCIEN = b'{"ancien": "contenu"}\r\n'
@@ -110,20 +112,19 @@ def test_sauvegarder_partie_echec_ancienne_partie_intacte(tmp_path, monkeypatch,
 
 
 @pytest.mark.parametrize("appel", [
-    lambda f: profilplayer(f),
+    lambda f: profilplayer("Ana", f),
     lambda f: mettre_a_jour_classement("joueur_a", 99, f)], ids=["profil", "classement"])
 @pytest.mark.parametrize("etape, type_erreur", PANNES)
-def test_profils_echec_d_ecriture(tmp_path, monkeypatch, capsys, appel, etape, type_erreur):
+def test_profils_echec_d_ecriture(tmp_path, monkeypatch, appel, etape, type_erreur):
     fichier = tmp_path / "player.json"
     fichier.write_bytes(PROFILS)
-    saisies(monkeypatch, "Ana")
     saboter(monkeypatch, etape, type_erreur("panne"))
     if type_erreur is KeyboardInterrupt:
         with pytest.raises(KeyboardInterrupt):
             appel(fichier)
     else:  # OSError : message, pas de plantage
-        appel(fichier)
-        assert capsys.readouterr().out.strip()
+        message = appel(fichier)
+        assert "score" in message and "enregistr" in message
     intact(fichier, PROFILS)
 
 
@@ -154,44 +155,36 @@ def rien_de_touche(monkeypatch, fichier, cas, contenu):
 
 
 @pytest.mark.parametrize("cas", ["refus", "dossier"])
-def test_menu_sauvegarde_inaccessible(monkeypatch, modules_ui, tmp_path, cas):
+def test_menu_sauvegarde_inaccessible(monkeypatch, modules_ui, ecran, tmp_path, cas):
     fichier = tmp_path / "sauvegarde_solo.json"
     bloquer(monkeypatch, fichier, cas, ANCIEN)
     monkeypatch.setattr(modules_ui[1], "afficher_page_sauvegardes", lambda: "solo")
-    appels, ecrans = jouer_menu(monkeypatch, modules_ui, tmp_path, [y_menu(450)],
+    appels, ecrans = jouer_menu(monkeypatch, modules_ui, ecran, [clic("Charger une partie")],
                                 sauvegarde_reelle=True)
     assert appels == []
     assert "Sauvegarde inaccessible." in ecrans[-1]
     rien_de_touche(monkeypatch, fichier, cas, ANCIEN)
 
 
-def espionner_message(monkeypatch, game):
-    journal = []
-    monkeypatch.setattr(game, "texte", lambda x, y, t, **k: journal.append(("texte", x, y, t, k)))
-    monkeypatch.setattr(game, "attente", lambda d: journal.append(("attente", d)))
-    monkeypatch.setattr(game, "efface", lambda tag: journal.append(("efface", tag)), raising=False)
-    return journal
+def verifier_message(ecran, message):
+    """Texte avec tag, sous les boutons, pendant attente(1), puis effacé par ce tag."""
+    assert [e[0] for e in ecran.journal] == ["texte", "attente", "efface"]
+    _, x, y, t, options, a_l_ecran = ecran.journal[0]
+    assert t == message
+    bas_bouton = next(y for _, y, t, _ in a_l_ecran if t == "Sauvegarder")
+    assert LARGEUR // 2 < x <= LARGEUR and bas_bouton + 20 < y < HAUTEUR
+    assert ecran.journal[1] == ("attente", 1)
+    assert options["tag"] and ecran.journal[2] == ("efface", options["tag"])
 
 
-def verifier_message(journal, message):
-    """Le texte est affiché sous le bouton, pendant attente(1), puis effacé par son tag."""
-    assert [e[0] for e in journal] == ["texte", "attente", "efface"]
-    _, x, y, t, options = journal[0]
-    assert (x, y, t) == (LARGEUR - 130, 165, message)
-    assert options["taille"] == 16 and options["ancrage"] == "center"
-    assert journal[1] == ("attente", 1)
-    assert options["tag"] and journal[2] == ("efface", options["tag"])
-
-
-def test_message_partie_sauvegardee(jeu, monkeypatch, modules_ui, tmp_path):
+def test_message_partie_sauvegardee(jeu, ecran):
     lancer = jeu[0]
-    journal = espionner_message(monkeypatch, modules_ui[0])
     lancer(plateau_en_cours(), [SAUVEGARDER, RETOUR], pseudo="Testeur")
-    verifier_message(journal, "Partie sauvegardée")
+    verifier_message(ecran, "Partie sauvegardée")
 
 
 @pytest.mark.parametrize("cas", ["refus", "dossier", "replace"])
-def test_sauvegarde_impossible_la_partie_continue(jeu, monkeypatch, modules_ui, tmp_path, cas):
+def test_sauvegarde_impossible_la_partie_continue(jeu, ecran, monkeypatch, tmp_path, cas):
     lancer, affichages, _ = jeu
     fichier = tmp_path / "sauvegarde_solo.json"
     sauver(fichier)
@@ -202,19 +195,18 @@ def test_sauvegarde_impossible_la_partie_continue(jeu, monkeypatch, modules_ui, 
         saboter(monkeypatch, "replace", PermissionError("refus"))
     else:
         bloquer(monkeypatch, fichier, cas, avant)
-    journal = espionner_message(monkeypatch, modules_ui[0])
     p = plateau_en_cours()
     ratelier = []
-    lancer(p, [SAUVEGARDER, clic_case(0, 0), RETOUR], ratelier=ratelier, pseudo="Testeur")
-    verifier_message(journal, "Sauvegarde impossible")
+    lancer(p, [SAUVEGARDER, clic_case(0, 0), RETOUR, ABANDONNER], ratelier=ratelier,
+           pseudo="Testeur")
+    verifier_message(ecran, "Sauvegarde impossible")
     assert p[0][0] == [0, None] and ratelier == ["red"]
     assert len(affichages) == 2
     rien_de_touche(monkeypatch, fichier, cas, avant)
 
 
-def test_apres_un_echec_la_sauvegarde_suivante_reussit(jeu, monkeypatch, modules_ui, tmp_path):
+def test_apres_un_echec_la_sauvegarde_suivante_reussit(jeu, ecran, monkeypatch, tmp_path):
     lancer = jeu[0]
-    journal = espionner_message(monkeypatch, modules_ui[0])
     vrai, pannes = os.replace, [PermissionError("refus")]
 
     def replace(*a):
@@ -224,7 +216,7 @@ def test_apres_un_echec_la_sauvegarde_suivante_reussit(jeu, monkeypatch, modules
 
     monkeypatch.setattr(os, "replace", replace)
     lancer(plateau_en_cours(), [SAUVEGARDER, clic_case(0, 0), SAUVEGARDER, RETOUR], pseudo="Testeur")
-    assert [e[3] for e in journal if e[0] == "texte"] == ["Sauvegarde impossible", "Partie sauvegardée"]
+    assert [e[3] for e in ecran.journal if e[0] == "texte"] == ["Sauvegarde impossible", "Partie sauvegardée"]
     fichier = tmp_path / "sauvegarde_solo.json"
     assert sauvegarde.charger_partie(fichier)[1] == ["red"]
     assert list(tmp_path.iterdir()) == [fichier]
@@ -234,90 +226,84 @@ def test_apres_un_echec_la_sauvegarde_suivante_reussit(jeu, monkeypatch, modules
 def test_profil_inaccessible_le_jeu_demarre(tmp_path, monkeypatch, capsys, cas):
     fichier = tmp_path / "player.json"
     bloquer(monkeypatch, fichier, cas, PROFILS)
-    saisies(monkeypatch, "Ana")
-    assert profilplayer(fichier) == "Ana"
-    sortie = capsys.readouterr().out.lower()
-    assert "score" in sortie and "enregistr" in sortie
-    assert mettre_a_jour_classement("Ana", 9, fichier) is None
-    assert capsys.readouterr().out.strip(), "classement : aucun message"
+    for message in (profilplayer("Ana", fichier), mettre_a_jour_classement("Ana", 9, fichier)):
+        assert "score" in message and "enregistr" in message
+    assert capsys.readouterr().out == ""
     rien_de_touche(monkeypatch, fichier, cas, PROFILS)
 
 
 @pytest.mark.parametrize("cas", ["refus", "dossier"])
-def test_classement_inaccessible_affiche_vide(tmp_path, monkeypatch, modules_ui, cas):
-    menu = modules_ui[1]
+def test_classement_inaccessible_affiche_vide(tmp_path, monkeypatch, modules_ui, ecran, cas):
     fichier = tmp_path / "player.json"
     bloquer(monkeypatch, fichier, cas, PROFILS)
-    textes = []
-    monkeypatch.setattr(menu, "FICHIER_JOUEURS", fichier)
-    for nom in ("efface_tout", "bouton_relief", "mise_a_jour"):
-        monkeypatch.setattr(menu, nom, lambda *a, **k: None)
-    monkeypatch.setattr(menu, "texte", lambda x, y, t, **k: textes.append(t))
-    monkeypatch.setattr(menu, "attend_ev", lambda: ("ClicGauche", 100, 50))
-    for nom, i in (("type_ev", 0), ("abscisse", 1), ("ordonnee", 2)):
-        monkeypatch.setattr(menu, nom, lambda ev, i=i: ev[i])
-    menu.afficher_classement_solo()
-    assert textes == ["Classement SOLO"]
+    verifier_classement_vide(modules_ui[1], ecran)
     rien_de_touche(monkeypatch, fichier, cas, PROFILS)
 
 
 # --- nettoyage : rien ne change ----------------------------------------------
 
-def test_boucle_jeu_sans_parametre_difficulte(modules_ui):
-    assert "difficulte" not in inspect.signature(modules_ui[0].boucle_jeu).parameters
+def test_difficulte_dernier_parametre_facultatif(modules_ui):
+    import affichage
+    for fonction in (modules_ui[0].boucle_jeu, affichage.afficher_plateau,
+                     sauvegarde.sauvegarder_partie):
+        nom, parametre = list(inspect.signature(fonction).parameters.items())[-1]
+        assert (nom, parametre.default) == ("difficulte", None), fonction.__name__
 
 
-@pytest.mark.parametrize("y, mode", [(240, "solo"), (310, "multi"), (380, "hard")])
-def test_menu_boutons_de_partie_difficulte_et_mode(monkeypatch, modules_ui, tmp_path, y, mode):
+@pytest.mark.parametrize("bouton, mode", [("Solo", "solo"), ("Multijoueur", "multi"),
+                                          ("Hard Mode", "hard")])
+def test_menu_boutons_de_partie_difficulte_et_mode(monkeypatch, modules_ui, ecran, bouton, mode):
     menu = modules_ui[1]
     difficultes = []
     # jouer_menu remplace ces deux fonctions : on les re-remplace juste avant le clic
     vrai_menu = menu.boucle_menu
 
-    def boucle(pseudo):
+    def boucle(*a):
         monkeypatch.setattr(menu, "afficher_page_difficulte", lambda: "difficile")
         monkeypatch.setattr(menu, "generer_plateau",
                             lambda d: difficultes.append(d) or plateau_en_cours())
-        vrai_menu(pseudo)
+        vrai_menu(*a)
 
     monkeypatch.setattr(menu, "boucle_menu", boucle)
-    appels, _ = jouer_menu(monkeypatch, modules_ui, tmp_path, [y_menu(y)])
+    appels, _ = jouer_menu(monkeypatch, modules_ui, ecran, [clic(bouton)])
     assert difficultes == ["difficile"]
+    assert appels[0]["difficulte"] == "difficile"
     attendu = MODES[mode]
     for option in ("hard_mode", "multijoueur"):
         assert appels[0].get(option, False) == attendu.get(option, False)
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_menu_charge_le_fichier_de_l_emplacement_choisi(monkeypatch, modules_ui, tmp_path, mode):
+def test_menu_charge_le_fichier_de_l_emplacement_choisi(monkeypatch, modules_ui, ecran, tmp_path,
+                                                       mode):
     menu = modules_ui[1]
     for score, nom in enumerate(MODES, 1):
         d = json.loads((Path(__file__).parent / "fixtures" / "sauvegarde_solo.json").read_text())
         (tmp_path / f"sauvegarde_{nom}.json").write_text(json.dumps({**d, "score_j1": score}))
     monkeypatch.setattr(menu, "afficher_page_sauvegardes", lambda: mode)
-    appels, _ = jouer_menu(monkeypatch, modules_ui, tmp_path, [y_menu(450)],
+    appels, _ = jouer_menu(monkeypatch, modules_ui, ecran, [clic("Charger une partie")],
                            sauvegarde_reelle=True)
     assert [a["score_j1"] for a in appels] == [list(MODES).index(mode) + 1]
 
 
-@pytest.mark.parametrize("etat, texte, couleur", [
-    (dict(victoire=True), "YOU WIN", "green"),
-    (dict(game_over=True), "GAME OVER", "red"),
-    (dict(game_over=True, multijoueur=True, joueur_actif=1, score_j1=9), "VICTOIRE DU \nJoueur 2", "green"),
-    (dict(game_over=True, victoire=True, multijoueur=True, joueur_actif=2), "VICTOIRE DU \nJoueur 1", "green"),
-    (dict(victoire=True, multijoueur=True, score_j1=2, score_j2=1), "VICTOIRE DU \nJoueur 1", "green"),
-    (dict(victoire=True, multijoueur=True, score_j1=1, score_j2=2), "VICTOIRE DU \nJoueur 2", "green"),
-    (dict(victoire=True, multijoueur=True, score_j1=3, score_j2=3), "EGALITE", "yellow")])
-def test_texte_de_fin_inchange(monkeypatch, etat, texte, couleur):
+TITRES_DE_FIN = {"Victoire !", "Défaite", "Victoire du Joueur 1", "Victoire du Joueur 2", "Égalité"}
+VIDE, PLEIN = "Plateau vidé.", "Râtelier plein."
+
+
+@pytest.mark.parametrize("etat, titre, sous_titre", [
+    (dict(victoire=True), "Victoire !", VIDE),
+    (dict(game_over=True), "Défaite", PLEIN),
+    (dict(game_over=True, victoire=True), "Victoire !", VIDE),
+    (dict(game_over=True, multijoueur=True, joueur_actif=1, score_j1=9), "Victoire du Joueur 2", PLEIN),
+    (dict(game_over=True, victoire=True, multijoueur=True, joueur_actif=2), "Victoire du Joueur 1", PLEIN),
+    (dict(victoire=True, multijoueur=True, score_j1=2, score_j2=1), "Victoire du Joueur 1", VIDE),
+    (dict(victoire=True, multijoueur=True, score_j1=1, score_j2=2), "Victoire du Joueur 2", VIDE),
+    (dict(victoire=True, multijoueur=True, score_j1=3, score_j2=3), "Égalité", VIDE)])
+def test_panneau_de_fin(ecran, etat, titre, sous_titre):
     import affichage
-    appels = []
-    for nom in ("efface_tout", "rectangle", "cercle", "ligne", "mise_a_jour"):
-        monkeypatch.setattr(affichage, nom, lambda *a, **k: None, raising=False)
-    monkeypatch.setattr(affichage, "texte", lambda x, y, t, **k: appels.append((x, y, t, k)))
     affichage.afficher_plateau(plateau_en_cours(), [], **etat)
-    style = dict(taille=125, ancrage="center")
-    ombres = [(600 + dx, 400 + dy, texte, dict(style, couleur="black"))
-              for dx, dy in [(-2, -2), (-2, 2), (2, -2), (2, 2)]]
-    # les cinq derniers textes, par-dessus le reste, et aucun autre texte de fin
-    assert appels[-5:] == [*ombres, (600, 400, texte, dict(style, couleur=couleur))]
-    assert sum(k["taille"] == 125 for *_, k in appels) == 5
+    assert [t for t in ecran.chaines if t in TITRES_DE_FIN] == [titre]
+    assert sous_titre in ecran.chaines
+    # le panneau remplace la légende et laisse voir le râtelier ; plus de tour à jouer
+    assert "Râtelier" in ecran.chaines
+    assert not {"Capturable", "Non capturable", "À vous de jouer"} & set(ecran.chaines)
