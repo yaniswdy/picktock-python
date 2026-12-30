@@ -43,7 +43,7 @@ Le but : vider un plateau de jetons de couleur en formant des triplettes dans un
 
 ## Installation et lancement
 
-**Prérequis** : Python 3.8 ou plus récent, avec Tkinter (inclus par défaut sous Windows et macOS ; sous Linux : `sudo apt install python3-tk`).
+**Prérequis** : Python 3.12 ou plus récent, avec Tkinter (inclus par défaut sous Windows et macOS ; sous Linux : `sudo apt install python3-tk`).
 Aucune autre dépendance : la bibliothèque `fltk.py` est fournie dans le dépôt.
 
 ```bash
@@ -55,6 +55,13 @@ python src/main.py
 Au lancement, le jeu demande votre **pseudo dans le terminal**, puis ouvre la fenêtre de jeu.
 
 Les profils (`player.json`) et les sauvegardes sont créés dans le dossier `src/`, quel que soit le dossier depuis lequel le jeu est lancé.
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest
+```
 
 ## Structure du projet
 

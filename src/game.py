@@ -2,18 +2,17 @@ from fltk import *
 from affichage import afficher_plateau, bouton_relief
 from plateau import voisins, plateau_vide
 from ratelier import verifier_ratelier
-from sauvegarde import sauvegarder_partie, charger_partie, mettre_a_jour_classement
+from sauvegarde import sauvegarder_partie, mettre_a_jour_classement
 from utils import clic_to_case
 from config import *
 
 
-def boucle_jeu(plateau,difficulte="moyen", hard_mode=False, multijoueur=False,
+def boucle_jeu(plateau, hard_mode=False, multijoueur=False,
                joueur_actif=1, score_j1=0, score_j2=0, ratelier=None, callback_retour_menu=None, pseudo=""):
     """
     La boucle principale du jeu, celle qui fait tourner tous les modes de jeu selon l’état des paramètres.
 
     :param plateau: plateau du jeu
-    :param difficulte: détermine le nombre de cases noires et de couleurs de pions (moyen par défaut)
     :param hard_mode: booléen ; si True, le râtelier fonctionne comme une pile, sinon le jeu est en mode normal
     :param multijoueur: booléen ; si True, deux joueurs peuvent jouer
     :param joueur_actif: détermine le joueur actif (joueur 1 si valeur == 1, joueur 2 si valeur == 2),
@@ -77,19 +76,26 @@ def boucle_jeu(plateau,difficulte="moyen", hard_mode=False, multijoueur=False,
 
             if save_x1 <= mx <= save_x2 and save_y1 <= my <= save_y2:
 
-                # 1) Sauvegarde
-                sauvegarder_partie(
-                    chemin_sauvegarde(mode_sauvegarde),
-                    plateau,
-                    ratelier,
-                    hard_mode,
-                    multijoueur,
-                    joueur_actif,
-                    score_j1,
-                    score_j2
-                )
-                # 5) Attendre 1 secondes
+                # Sauvegarde
+                try:
+                    sauvegarder_partie(
+                        chemin_sauvegarde(mode_sauvegarde),
+                        plateau,
+                        ratelier,
+                        hard_mode,
+                        multijoueur,
+                        joueur_actif,
+                        score_j1,
+                        score_j2
+                    )
+                    message = "Partie sauvegardée"
+                except OSError:
+                    message = "Sauvegarde impossible"
+
+                # Afficher le message pendant 1 seconde
+                texte(LARGEUR - 130, 165, message, taille=16, ancrage="center", tag="message")
                 attente(1)
+                efface("message")
                 continue
 
 

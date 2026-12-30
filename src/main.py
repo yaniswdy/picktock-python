@@ -7,4 +7,3 @@ if __name__ == "__main__":
     pseudo = profilplayer()
     cree_fenetre(LARGEUR, HAUTEUR)
     boucle_menu(pseudo)
-    attend_fermeture()

@@ -1,5 +1,7 @@
 import json
+import os
 from pathlib import Path
+from uuid import uuid4
 from config import COLONNES, COULEURS, FICHIER_JOUEURS, LIGNES, TAILLE_RATELIER
 
 
@@ -9,6 +11,7 @@ def lire_json(nom_fichier):
 
     :param nom_fichier: nom du fichier
     :return: le contenu du fichier, ou None s'il est absent, vide ou illisible
+             (un fichier inaccessible n'est pas illisible : l'erreur OSError remonte)
     """
     try:
         with open(nom_fichier, "r") as f:
@@ -16,6 +19,31 @@ def lire_json(nom_fichier):
     # ValueError : JSON mal formé ou mauvais encodage ; RecursionError : trop de listes imbriquées
     except (FileNotFoundError, ValueError, RecursionError):
         return None
+
+
+def ecrire_json(nom_fichier, data):
+    """
+    Écrit un fichier JSON en deux temps : d'abord dans un fichier temporaire du même dossier,
+    qui remplace ensuite l'ancien fichier d'un seul coup.
+    Si l'écriture échoue, l'ancien fichier est intact et l'erreur remonte.
+
+    :param nom_fichier: nom du fichier
+    :param data: données à écrire
+    :return: ne retourne rien
+    """
+    # Nom unique fait à la main : sous Windows avec Python 3.12, le module tempfile
+    # se bloque si le dossier est protégé en écriture.
+    temporaire = f"{nom_fichier}.{uuid4().hex}.tmp"
+    try:
+        with open(temporaire, "x") as f:
+            json.dump(data, f)
+        os.replace(temporaire, nom_fichier)
+    except BaseException:  # KeyboardInterrupt (Ctrl+C) n'est pas une Exception
+        try:
+            os.remove(temporaire)
+        except OSError:
+            pass  # l'erreur d'origine est plus utile que celle-ci
+        raise
 
 
 def mettre_de_cote(nom_fichier):
@@ -104,8 +132,7 @@ def sauvegarder_partie(nom_fichier, plateau, ratelier, hard_mode, multijoueur, j
     if Path(nom_fichier).exists() and charger_partie(nom_fichier) is None:
         mettre_de_cote(nom_fichier)
 
-    with open(nom_fichier, "w") as f:
-        json.dump(data, f)
+    ecrire_json(nom_fichier, data)
 
 
 def charger_partie(nom_fichier):
@@ -162,31 +189,33 @@ def profilplayer(nom_fichier=FICHIER_JOUEURS):
         - Créer une liste vide "players" pour y ajouter le profil du joueur.
         - Et par la suite sera créé le fichier "player.json" où sera mis à jour la liste "players" avec les données récentes.
     Un pseudo vide est redemandé, et un fichier invalide est mis de côté avant d'en créer un nouveau.
+    Si le fichier est inaccessible, un message prévient le joueur et le jeu démarre quand même.
         """
 
     pseudo = ""
     while not pseudo.strip():
         pseudo = input("Quel est votre pseudo : ")
 
-    players = lire_joueurs(nom_fichier)
-    if players is None:
-        mettre_de_cote(nom_fichier)
-        players = []
+    try:
+        players = lire_joueurs(nom_fichier)
+        if players is None:
+            mettre_de_cote(nom_fichier)
+            players = []
 
-    joueur_existant = False
+        joueur_existant = False
 
-    for joueur in players:
-        if joueur["pseudo"] == pseudo:
-            joueur_existant = True
+        for joueur in players:
+            if joueur["pseudo"] == pseudo:
+                joueur_existant = True
 
-    if joueur_existant:
-        print(f"Bon retour parmi nous {pseudo} !")
-    else:
-        print(f"Bienvenue {pseudo} !")
-        players.append({"pseudo": pseudo, "pts": 0})
-
-        with open(nom_fichier, "w") as f:
-            json.dump(players, f)
+        if joueur_existant:
+            print(f"Bon retour parmi nous {pseudo} !")
+        else:
+            print(f"Bienvenue {pseudo} !")
+            players.append({"pseudo": pseudo, "pts": 0})
+            ecrire_json(nom_fichier, players)
+    except OSError:
+        print("Profils inaccessibles : votre score risque de ne pas être enregistré.")
 
     return pseudo
 
@@ -201,12 +230,14 @@ def mettre_a_jour_classement(pseudo, score, nom_fichier=FICHIER_JOUEURS):
     :param nom_fichier: fichier des profils joueurs
     :return: ne retourne rien
     """
-    players = lire_joueurs(nom_fichier)
-    if players is None:
-        return
+    try:
+        players = lire_joueurs(nom_fichier)
+        if players is None:
+            return
 
-    for joueur in players:
-        if joueur["pseudo"] == pseudo and joueur["pts"] < score:
-            joueur["pts"] = score
-            with open(nom_fichier, "w") as f:
-                json.dump(players, f)
+        for joueur in players:
+            if joueur["pseudo"] == pseudo and joueur["pts"] < score:
+                joueur["pts"] = score
+                ecrire_json(nom_fichier, players)
+    except OSError:
+        print("Profils inaccessibles : votre score n'a pas pu être enregistré.")

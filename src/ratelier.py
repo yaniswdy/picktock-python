@@ -1,5 +1,3 @@
-from config import *
-
 def verifier_ratelier(ratelier):
     """
     Cette fonction permet de vérifier les triplets de couleurs présents dans le râtelier.

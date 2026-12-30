@@ -54,8 +54,8 @@ def creer_grille(ligne, colonne, taille, ox, oy):
 def dessine_pion(y, x, taille, ox, oy, rayon, couleur, plein=False):
     """
     Fonction qui dessine un pion qui prend comme arguments :
-        - y qui est pour le nombre de ligne que l'on veut dans cette grille.
-        - x qui est pour le nombre de colonne que l'on veut dans cette grille.
+        - y qui est pour la ligne de la case où dessiner le pion.
+        - x qui est pour la colonne de la case où dessiner le pion.
         - taille qui est pour la taille de la case que l'on veut en pixel.
         - ox qui est pour créer un espace entre le bord gauche de la fenêtre et le plateau de jeu.
         - oy qui est pour créer un espace entre le bord supérieur de la fenêtre et le plateau de jeu.
@@ -197,26 +197,23 @@ def afficher_plateau(plateau, ratelier,
             if game_over:
                 # Le joueur actif vient de remplir le râtelier : il perd,
                 # l'autre joueur gagne (quel que soit le score).
-                Joueur_gagnant = "Joueur 2" if joueur_actif == 1 else "Joueur 1"
+                joueur_gagnant = "Joueur 2" if joueur_actif == 1 else "Joueur 1"
             elif score_j1 > score_j2 :
-                Joueur_gagnant = "Joueur 1"
+                joueur_gagnant = "Joueur 1"
             elif score_j2 > score_j1 :
-                Joueur_gagnant = "Joueur 2"
+                joueur_gagnant = "Joueur 2"
             else :
-                Joueur_gagnant = None  # plateau vidé avec des scores égaux
+                joueur_gagnant = None  # plateau vidé avec des scores égaux
 
-            txt = "VICTOIRE DU \n" + Joueur_gagnant if Joueur_gagnant else "EGALITE"
-            col = "green" if Joueur_gagnant else "yellow"
-            for dx, dy in [(-2,-2),(-2,2),(2,-2),(2,2)]:
-                texte(x+dx, y+dy, txt, taille=taille, couleur="black", ancrage="center")
-            texte(x, y, txt, taille=taille, couleur=col, ancrage="center")
+            txt = "VICTOIRE DU \n" + joueur_gagnant if joueur_gagnant else "EGALITE"
+            col = "green" if joueur_gagnant else "yellow"
         else :
             txt = "YOU WIN" if victoire else "GAME OVER"
             col = "green" if victoire else "red"
 
-            for dx, dy in [(-2,-2),(-2,2),(2,-2),(2,2)]:
-                texte(x+dx, y+dy, txt, taille=taille, couleur="black", ancrage="center")
-            texte(x, y, txt, taille=taille, couleur=col, ancrage="center")
+        for dx, dy in [(-2,-2),(-2,2),(2,-2),(2,2)]:
+            texte(x+dx, y+dy, txt, taille=taille, couleur="black", ancrage="center")
+        texte(x, y, txt, taille=taille, couleur=col, ancrage="center")
 
     mise_a_jour()
 

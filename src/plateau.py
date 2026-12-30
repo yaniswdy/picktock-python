@@ -69,7 +69,7 @@ def generer_cases_noires(nb):
             return list(cases)
     raise RuntimeError(f"Aucune grille valide trouvée avec {nb} cases noires.")
 
-######FINI#############################
+
 def tirer_plateau(difficulte):
     """
     Cette fonction permet de tirer un plateau au hasard en fonction de la difficulté choisie.
@@ -190,7 +190,7 @@ def generer_plateau(difficulte="moyen"):
             return plateau
     raise RuntimeError(f"Aucun plateau avec solution trouvé en {TENTATIVES_MAX} tentatives.")
 
-#####FINI######################
+
 def plateau_vide(plateau):
     """
     Cette fonction vérifie si toutes les cases du plateau ont été vidées.
@@ -210,8 +210,8 @@ def voisins(l, c):
     """
     Cette fonction prend en paramètres l et c, qui représentent les coordonnées d'une case du plateau, et détermine ses voisins.
     "v" une liste vide qui contiendra les voisins de la case,
-    On commence par le voisin de gauche puis par celui de droite,
-    Et l'on termine par le voisin du haut puis par celui du bas.
+    On commence par le voisin du haut puis par celui du bas,
+    Et l'on termine par le voisin de gauche puis par celui de droite.
     """
     v = []
     if l > 0: v.append((l-1, c))

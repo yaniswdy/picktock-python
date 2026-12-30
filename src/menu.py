@@ -4,7 +4,6 @@ from plateau import generer_plateau
 from game import boucle_jeu
 from sauvegarde import charger_partie, lire_joueurs
 from config import *
-from config import LARGEUR, HAUTEUR
 
 def afficher_menu(message=""):
     """
@@ -99,14 +98,17 @@ def afficher_page_sauvegardes():
 
 def afficher_classement_solo():
     """
-    Lit les profils du fichier "player.json" avec lire_joueurs() ; s'il est absent ou invalide, le classement est vide.
+    Lit les profils du fichier "player.json" avec lire_joueurs() ; s'il est absent, invalide ou inaccessible, le classement est vide.
     On utilise la fonction sorted() pour trier la liste contenue dans la variable "players" :
         - en fonction des points,
         - et dans l'ordre décroissant.
     Puis on utilise une boucle "for" pour créer le classement.
     La couleur et la taille du texte change en fonction de la position du joueur dans le classement.
     """
-    players = lire_joueurs(FICHIER_JOUEURS) or []
+    try:
+        players = lire_joueurs(FICHIER_JOUEURS) or []
+    except OSError:
+        players = []
 
     efface_tout()  
     joueurs_trier = sorted(players, key=lambda x: x["pts"], reverse=True)
@@ -118,11 +120,11 @@ def afficher_classement_solo():
     couleurs = ["gold", "grey", "brown"] 
     tailles = [35, 30, 25]
 
-    for i, players in enumerate(joueurs_trier):
+    for i, joueur in enumerate(joueurs_trier):
         couleur = couleurs[i] if i < 3 else "black"
         taille = tailles[i] if i < 3 else 20
         y = 180 + 60 * i if i < 3 else 360 + 50 * (i - 3)
-        texte(LARGEUR//2, y, f"{i+1}. {players['pseudo']} {players['pts']} pts",
+        texte(LARGEUR//2, y, f"{i+1}. {joueur['pseudo']} {joueur['pts']} pts",
               taille=taille, couleur=couleur, ancrage="center")
     
     bouton_relief(30, 30, 200, 80, "Retour")
@@ -159,53 +161,34 @@ def boucle_menu(pseudo):
         if type_ev(ev) == "ClicGauche":
             x, y = abscisse(ev), ordonnee(ev)
 
-            # SOLO
-            if 240-30 <= y <= 240+30 and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
+            # SOLO, MULTI, HARD MODE
+            solo = 240-30 <= y <= 240+30
+            multi = 310-30 <= y <= 310+30
+            hard = 380-30 <= y <= 380+30
+            if (solo or multi or hard) and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
                 choix = afficher_page_difficulte()
                 if choix is None :
                     afficher_menu()
                     continue
 
                 plateau = generer_plateau(choix)
-                boucle_jeu(plateau, difficulte=choix, callback_retour_menu=afficher_menu, pseudo=pseudo)
+                boucle_jeu(plateau, hard_mode=hard, multijoueur=multi, callback_retour_menu=afficher_menu, pseudo=pseudo)
                 continue
 
-            # MULTI
-            elif 310-30 <= y <= 310+30 and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
-                choix = afficher_page_difficulte()
-                if choix is None :
-                    afficher_menu()
-                    continue
-
-                plateau = generer_plateau(choix)
-                boucle_jeu(plateau, difficulte=choix, multijoueur=True, callback_retour_menu=afficher_menu, pseudo=pseudo)
-                continue
-
-            # HARD MODE
-            elif 380-30 <= y <= 380+30 and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
-                choix = afficher_page_difficulte()
-                if choix is None :
-                    afficher_menu()
-                    continue
-
-                plateau = generer_plateau(choix)
-                boucle_jeu(plateau, difficulte=choix, hard_mode=True, callback_retour_menu=afficher_menu, pseudo=pseudo)
-                continue
             # CHARGER SAUVEGARDE
             elif 450-30 <= y <= 450+30 and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
                 choix = afficher_page_sauvegardes()
 
-                if choix == "solo":
-                    fichier = chemin_sauvegarde("solo")
-                elif choix == "multi":
-                    fichier = chemin_sauvegarde("multi")
-                elif choix == "hard":
-                    fichier = chemin_sauvegarde("hard")
-                else:
+                if choix == "retour":
                     afficher_menu()
                     continue
 
-                sauvegarde = charger_partie(fichier)
+                fichier = chemin_sauvegarde(choix)
+                try:
+                    sauvegarde = charger_partie(fichier)
+                except OSError:
+                    afficher_menu("Sauvegarde inaccessible.")
+                    continue
                 message = ""
 
                 if sauvegarde is not None:
@@ -215,7 +198,6 @@ def boucle_menu(pseudo):
                     boucle_jeu(
                         plateau,
                         callback_retour_menu=afficher_menu,
-                        difficulte=choix,
                         hard_mode=hard_mode,
                         multijoueur=multijoueur,
                         joueur_actif=joueur_actif,

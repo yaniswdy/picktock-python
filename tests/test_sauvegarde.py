@@ -1,5 +1,5 @@
 import json
-import subprocess
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
@@ -219,9 +219,20 @@ def test_pseudo_vide_redemande_et_saisie_conservee(tmp_path, monkeypatch):
     assert json.loads(fichier.read_text()) == [{"pseudo": " Ana ", "pts": 0}]
 
 
-@pytest.mark.parametrize("nom", ["src/player.json.bak", "src/player.json.bak2",
-                                 "src/sauvegarde_solo.json.bak",
-                                 "src/sauvegarde_hard.json.bak12"])
-def test_bak_ignores_par_git(nom):
-    r = subprocess.run(["git", "check-ignore", "--no-index", "-q", nom], cwd=RACINE)
-    assert r.returncode == 0, f"{nom} n'est pas ignoré"
+def ignore(nom):
+    """Motifs de .gitignore comparés au nom, sans avoir besoin de Git."""
+    lignes = (RACINE / ".gitignore").read_text(encoding="utf-8").splitlines()
+    return any(fnmatch(nom, motif) for motif in lignes if motif and not motif.startswith("#"))
+
+
+@pytest.mark.parametrize("nom", ["src/player.json", "src/sauvegarde_fictive.json",
+                                 "src/player.json.bak", "src/player.json.bak2",
+                                 "src/sauvegarde_fictive.json.bak12",
+                                 "src/tmpfictif.tmp"])
+def test_donnees_locales_ignorees(nom):
+    assert ignore(nom), f"{nom} n'est pas ignoré"
+
+
+def test_code_et_fixtures_non_ignores():
+    assert not ignore("src/sauvegarde.py")
+    assert not ignore("tests/fixtures/sauvegarde_solo.json")

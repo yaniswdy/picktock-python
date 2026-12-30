@@ -38,7 +38,7 @@ def doubler_fltk(monkeypatch, *modules):
         "ordonnee": lambda ev: ev[2],
         **{nom: lambda *a, **k: None for nom in
            ("mise_a_jour", "bouton_relief", "attente", "ferme_fenetre",
-            "efface_tout", "texte")},
+            "efface_tout", "efface", "texte")},
     }
 
     def sortie(*a):
@@ -296,7 +296,7 @@ def test_main_demande_le_pseudo_puis_fenetre_puis_menu(monkeypatch, modules_ui):
     monkeypatch.setattr(sauvegarde, "profilplayer",
                         lambda *a: ordre.append("pseudo") or "Testeur")
     monkeypatch.setattr(fltk, "cree_fenetre", lambda *a, **k: ordre.append("fenetre"))
-    monkeypatch.setattr(fltk, "attend_fermeture", lambda: None)
+    monkeypatch.setattr(fltk, "attend_fermeture", lambda: ordre.append("attend_fermeture"))
     monkeypatch.setattr(modules_ui[1], "boucle_menu", lambda *a: ordre.append(("menu", *a)))
     runpy.run_path(str(SRC / "main.py"), run_name="__main__")
     assert ordre == ["pseudo", "fenetre", ("menu", "Testeur")]
