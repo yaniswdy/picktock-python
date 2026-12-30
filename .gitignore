@@ -7,6 +7,7 @@ venv/
 # Données locales du jeu (profils et sauvegardes)
 src/player.json
 src/sauvegarde_*.json
+src/*.bak*
 
 # IDE / système
 .idea/

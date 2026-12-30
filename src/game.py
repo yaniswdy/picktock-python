@@ -5,11 +5,10 @@ from ratelier import verifier_ratelier
 from sauvegarde import sauvegarder_partie, charger_partie, mettre_a_jour_classement
 from utils import clic_to_case
 from config import *
-from sauvegarde import profilplayer
 
 
 def boucle_jeu(plateau,difficulte="moyen", hard_mode=False, multijoueur=False,
-               joueur_actif=1, score_j1=0, score_j2=0, ratelier=None, callback_retour_menu=None, pseudo=profilplayer()):
+               joueur_actif=1, score_j1=0, score_j2=0, ratelier=None, callback_retour_menu=None, pseudo=""):
     """
     La boucle principale du jeu, celle qui fait tourner tous les modes de jeu selon l’état des paramètres.
 
@@ -39,10 +38,12 @@ def boucle_jeu(plateau,difficulte="moyen", hard_mode=False, multijoueur=False,
 
     if ratelier is None :
         ratelier = []
-    game_over = False
+    # Déduit de l'état reçu : une partie terminée puis rechargée reste terminée
+    game_over = len(ratelier) >= TAILLE_RATELIER
+    victoire = plateau_vide(plateau)
 
     afficher_plateau(plateau, ratelier,
-                     game_over, False,
+                     game_over, victoire,
                      hard_mode, multijoueur,
                      joueur_actif, score_j1, score_j2)
 
