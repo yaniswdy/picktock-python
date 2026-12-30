@@ -1,4 +1,4 @@
-"""Lot 3 : difficulté, confirmation de départ, saisie du pseudo et écrans « Nuit »."""
+"""Difficulté, confirmation de départ, saisie du pseudo et écrans « Nuit »."""
 import ast
 import json
 import random
@@ -9,7 +9,7 @@ import pytest
 
 import config
 import sauvegarde
-from config import COLONNES, HAUTEUR, LARGEUR, LIGNES, OFFSETX, OFFSETY
+from config import COLONNES, HAUTEUR, LARGEUR, LIGNES, OFFSETX, OFFSETY, TAILLE_CASE
 from conftest import QUITTE, Fin, au, clic, frappe
 from test_partie import (ABANDONNER, MODES, RETOUR, SAUVEGARDER, clic_case, jeu, jouer_menu,
                          plateau_en_cours)
@@ -451,6 +451,16 @@ def test_continuer_hors_du_plateau_un_double_clic_ne_capture_rien(partie, ecran,
     avant[0][0] = [0, None]
     jouer(clic_case(0, 0), RETOUR, centre, centre, RETOUR, ABANDONNER, ratelier=ratelier)
     assert p == avant and ratelier == ["blue"]
+
+
+def test_boutons_de_difficulte_hors_du_menu_et_du_plateau(modules_ui, ecran, zones):
+    """Un double-clic ne doit ni choisir une difficulté depuis le menu, ni capturer un jeton."""
+    menu = modules_ui[1]
+    ecran.evenements = deque([clic("Retour")])
+    menu.afficher_page_difficulte()
+    droite = max(OFFSETX + COLONNES * TAILLE_CASE, *(zone[2] for zone in menu.BOUTONS_MENU.values()))
+    for libelle in ("Facile", "Moyen", "Difficile"):
+        assert zones[libelle][0] > droite
 
 
 PAGES = {

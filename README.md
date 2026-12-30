@@ -1,50 +1,24 @@
-# PickTok 🎯
+# PickTok
 
-Jeu de réflexion en Python, développé avec la bibliothèque graphique **fltk** (surcouche de Tkinter).
-Le but : vider un plateau de jetons de couleur en formant des triplettes dans un râtelier de 5 places, sans jamais le remplir.
+**Un jeu de réflexion en Python : videz le plateau en formant des triplettes, sans jamais remplir le râtelier.**
 
-> Projet universitaire de L1 réalisé en solo (Université Gustave Eiffel).
+![Partie complète, du menu à la victoire](docs/captures/partie.gif)
 
-![Partie complète jusqu'à la victoire](docs/captures/partie.gif)
+3 modes de jeu · 3 niveaux de difficulté · plateaux toujours solubles · 271 tests automatisés · aucune dépendance à installer
 
-## Fonctionnalités
+> Projet universitaire développé en L1 à l'Université Gustave Eiffel, puis amélioré, testé et modernisé.
 
-- **3 modes de jeu** : Solo, Multijoueur (2 joueurs en local, au tour par tour) et Hard Mode
-- **3 niveaux de difficulté** qui font varier le nombre de cases noires et de couleurs
-- **Plateau généré aléatoirement**, avec deux vérifications :
-  - **connexité** : aucune zone isolée par les cases noires (parcours en largeur, BFS)
-  - **solvabilité** : au moins un ordre de captures vide le plateau (recherche en profondeur, DFS). Cela ne garantit pas de gagner : on peut se bloquer soi-même et, en multijoueur, être bloqué par l'adversaire
-- **Sauvegarde et chargement** d'une partie (un emplacement par mode, au format JSON)
-- **Profils joueurs et classement** des meilleurs scores (parties à un joueur)
-- **Règles intégrées** au jeu, sur trois pages
+## Aperçu
 
-| Menu principal | Règles du jeu |
+| Menu | Multijoueur |
 |---|---|
-| ![Menu](docs/captures/menu.png) | ![Règles](docs/captures/regles.png) |
+| ![Menu principal](docs/captures/menu.png) | ![Partie à deux joueurs](docs/captures/multijoueur.png) |
+| **Règles intégrées** | **Classement** |
+| ![Règles du jeu](docs/captures/regles.png) | ![Dix meilleurs scores](docs/captures/classement.png) |
 
-## Règles du jeu
+## Installation
 
-- Le plateau fait 10 × 8 cases, avec des cases noires et des jetons de couleur.
-- Un grand jeton **plein**, cerclé de blanc, est capturable ; un petit **anneau creux** ne l'est pas encore. Chaque couleur a aussi son symbole.
-  Au départ, seule la première ligne est capturable.
-- Capturer un jeton rend capturables ses voisins (haut, bas, gauche, droite).
-- Chaque jeton capturé va dans le **râtelier** (5 places). Trois jetons de la même couleur forment une triplette, qui disparaît et rapporte **1 point**, ou **2 points** si le 3e jeton arrive en 5e place.
-- **Victoire** : le plateau est vidé. **Défaite** : le râtelier est plein.
-
-**Multijoueur** : les joueurs jouent chacun leur tour. Celui qui remplit le râtelier perd. Si le plateau est vidé, le joueur qui a le plus de points gagne (ou égalité).
-
-**Hard Mode** : le râtelier fonctionne comme une pile. Seul le dernier jeton capturé est visible, il faut donc retenir les couleurs déjà placées.
-
-| Difficulté | Cases noires | Couleurs |
-|---|---|---|
-| Facile | 20 | 5 |
-| Moyen | 23 | 6 |
-| Difficile | 26 | 7 |
-
-## Installation et lancement
-
-**Prérequis** : Python 3.12 ou plus récent, avec Tkinter (inclus par défaut sous Windows et macOS ; sous Linux : `sudo apt install python3-tk`).
-Aucune autre dépendance : la bibliothèque `fltk.py` est fournie dans le dépôt.
+Il faut Python 3.12 ou plus récent, avec Tkinter. Il est inclus dans l'installateur Python de Windows ; sous Ubuntu ou Debian : `sudo apt install python3-tk`.
 
 ```bash
 git clone https://github.com/yaniswdy/picktock-python.git
@@ -52,45 +26,90 @@ cd picktock-python
 python src/main.py
 ```
 
-Au lancement, la fenêtre de jeu s'ouvre et demande votre **pseudo**, puis affiche le menu.
+Sous Linux, la commande peut être `python3`. Les profils et les sauvegardes sont créés dans le dossier `src/`. Au lancement, un message peut signaler l'absence de Pillow : il est sans conséquence, le jeu ne l'utilise pas.
 
-Les profils (`player.json`) et les sauvegardes sont créés dans le dossier `src/`, quel que soit le dossier depuis lequel le jeu est lancé.
+**Écran** : la fenêtre a une taille fixe et tient sur un écran 1366 × 768 affiché à 100 %. Si Windows agrandit l'affichage (125 % sur cet écran, ou 150 % en 1920 × 1080), le bas de la fenêtre dépasse. Réduisez alors la valeur dans *Paramètres > Système > Affichage > Mise à l'échelle*.
 
-**Taille d'écran** : la fenêtre a une taille fixe, prévue pour un écran d'au moins 1366 × 768 avec un affichage à 100 %. Si Windows agrandit l'affichage, il agrandit aussi la fenêtre : à 125 % sur un écran 1366 × 768, ou à 150 % sur un écran 1920 × 1080, le bas de la fenêtre dépasse de l'écran. Dans ce cas, réduisez la valeur dans *Paramètres > Système > Affichage > Mise à l'échelle*.
+## Règles du jeu
+
+1. Cliquez sur un jeton **capturable** (grand, plein, cerclé de blanc) : il rejoint le râtelier et rend ses voisins capturables. Au départ, seule la première ligne l'est.
+2. Trois jetons de la même couleur forment une **triplette** : elle disparaît et rapporte 1 point, ou 2 si le troisième jeton occupe la cinquième place.
+3. Plateau vidé : **victoire**. Cinq jetons dans le râtelier : **défaite**.
+
+| Mode | Particularité |
+|---|---|
+| Solo | Un joueur, râtelier entièrement visible |
+| Multijoueur | Deux joueurs, chacun son tour, sur le même plateau. Celui qui remplit le râtelier perd ; si le plateau est vidé, le plus grand score gagne |
+| Hard Mode | Un joueur, seul le dernier jeton capturé est visible dans le râtelier |
+
+Le classement garde le meilleur score de chaque joueur, en Solo et en Hard Mode.
+
+| Difficulté | Cases noires | Couleurs |
+|---|---|---|
+| Facile | 20 | 5 |
+| Moyen | 23 | 6 |
+| Difficile | 26 | 7 |
+
+## Choix techniques
+
+### Des plateaux toujours solubles
+
+Un plateau tiré au hasard peut être impossible à terminer. Chaque tirage passe donc deux contrôles ([plateau.py](src/plateau.py)) :
+
+1. **Parcours en largeur (BFS)** : en partant de la première ligne, toutes les cases jouables doivent être atteignables. Sinon, des cases noires isolent une zone et le tirage est refusé.
+2. **Recherche en profondeur (DFS)** : le programme joue des captures avec les vraies règles et revient en arrière quand le râtelier se remplit, jusqu'à trouver un ordre qui vide le plateau.
+
+Deux idées gardent la recherche rapide :
+
+- **Ne pas étudier deux fois la même situation** : elle est identifiée par l'ensemble des cases capturées. L'ordre des captures ne change pas le contenu du râtelier, qui garde de chaque couleur le nombre de jetons capturés modulo 3.
+- **Essayer d'abord la couleur la plus présente dans le râtelier**, pour former vite des triplettes.
+
+La recherche s'arrête après 5 000 étapes. Un plateau « indéterminé » n'est pas déclaré insoluble : il est simplement remplacé par un autre tirage.
+
+Une solution existe toujours au départ, mais le joueur peut se bloquer lui-même, ou être bloqué par son adversaire.
+
+### Des sauvegardes jamais écrites à moitié
+
+Écrire directement dans la sauvegarde risque de la détruire si le programme s'arrête au milieu. Le jeu écrit donc dans un **fichier temporaire** du même dossier, puis le met en place d'un seul coup avec `os.replace` ([sauvegarde.py](src/sauvegarde.py)). Si l'écriture échoue, l'ancienne partie reste intacte.
+
+À la lecture, le contenu est vérifié. Un fichier abîmé n'est jamais écrasé : il est renommé en `.bak` avant la sauvegarde suivante.
+
+### Une interface lisible sans les couleurs
+
+Chaque couleur a son symbole, et un jeton capturable se distingue par sa taille et son contour. Le jeu reste donc jouable pour une personne daltonienne.
 
 ## Tests
 
 ```bash
-pip install pytest
+python -m pip install pytest
 python -m pytest
 ```
 
-## Structure du projet
+Les tests couvrent les règles, les trois modes, la génération des plateaux, les sauvegardes abîmées ou inaccessibles et l'interface (clics, saisie et textes affichés, avec un écran simulé). Ils rejouent notamment 150 solutions trouvées par le DFS dans la vraie boucle de jeu, pour chacun des modes.
+
+## Structure
 
 ```
 src/
-├── main.py        # Point d'entrée : crée la fenêtre, demande le pseudo et lance le menu
-├── menu.py        # Saisie du pseudo, menu principal, choix de la difficulté, règles, classement, sauvegardes
-├── game.py        # Boucle de jeu (clics, captures, scores, fin de partie, confirmation de départ)
-├── plateau.py     # Génération du plateau, cases noires, voisins, plateau vide
-├── ratelier.py    # Détection des triplettes et calcul des points
-├── affichage.py   # Outils de dessin (boutons, jetons, titre) et écran de jeu
-├── sauvegarde.py  # Sauvegarde / chargement JSON et profils joueurs
-├── utils.py       # Conversion d'un clic en case de la grille
-├── config.py      # Constantes (fenêtre, plateau, couleurs) et chemins des fichiers
-└── fltk.py        # Bibliothèque graphique fournie par l'université
+├── main.py         Point d'entrée
+├── menu.py         Pseudo, menu, difficulté, règles, classement
+├── game.py         Boucle de jeu
+├── plateau.py      Génération des plateaux (BFS et DFS)
+├── ratelier.py     Triplettes et points
+├── affichage.py    Dessin des écrans et des jetons
+├── sauvegarde.py   Parties et profils au format JSON
+├── utils.py        Conversion d'un clic en case
+├── config.py       Dimensions, couleurs et chemins
+└── fltk.py         Bibliothèque graphique EiffelTk
+tests/              Tests pytest
 ```
 
-## Ce que ce projet m'a permis de travailler
+## Licence
 
-- Découper un programme en **modules** aux responsabilités claires
-- Écrire une **boucle d'événements** pour une interface graphique (clics, rafraîchissement)
-- Utiliser un **parcours en largeur (BFS)** pour vérifier que le plateau est connexe, et une **recherche en profondeur (DFS)** pour ne garder que des plateaux ayant une solution
-- **Persister des données** en JSON (sauvegardes, profils, classement), avec validation à la lecture : un fichier absent ou invalide ne fait pas planter le jeu, et un fichier invalide est renommé en `.bak` au lieu d'être écrasé
-- Gérer plusieurs **modes de jeu** avec une seule boucle paramétrée
+Mon code est distribué sous [licence MIT](LICENSE).
+
+`src/fltk.py` est la bibliothèque [EiffelTk](https://pypi.org/project/eiffeltk/2025.1/) 2025.1 de l'Université Gustave Eiffel, une surcouche de Tkinter fournie pendant le cours. Elle est distribuée sous sa [propre licence MIT](src/LICENSE-fltk.txt).
 
 ## Auteur
 
-**Yanis** – [@yaniswdy](https://github.com/yaniswdy)
-
-La bibliothèque `fltk.py` a été fournie dans le cadre du cours ; elle n'est pas de moi.
+**Yanis** · [@yaniswdy](https://github.com/yaniswdy)

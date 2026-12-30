@@ -1,4 +1,4 @@
-"""Lot 2 : écriture atomique, fichiers inaccessibles et non-régression du nettoyage."""
+"""Écriture atomique, fichiers inaccessibles et non-régression du nettoyage."""
 import builtins
 import inspect
 import io

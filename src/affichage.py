@@ -329,10 +329,10 @@ def afficher_plateau(plateau, ratelier,
     Paramètres :
         plateau : liste de listes représentant l’état du plateau de jeu
                   (chaque case contient son état et sa couleur)
-        ratelier : liste des pions disponibles du joueur
+        ratelier : liste des couleurs des jetons capturés
         game_over : booléen indiquant une fin de partie par défaite
         victoire : booléen indiquant une fin de partie par victoire
-        hard_mode : booléen activant l’affichage du mode difficile
+        hard_mode : booléen activant l’affichage du Hard Mode
         multijoueur : booléen indiquant si la partie est en mode multijoueur
         joueur_actif : entier indiquant le joueur dont c’est le tour (1 ou 2)
         score_j1 : score du joueur 1

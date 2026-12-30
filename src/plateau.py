@@ -17,9 +17,8 @@ TIRAGES_CASES_NOIRES_MAX = 1000
 
 def grille_valide_sans_iles(cases_noires):
     """
-    Cette fonction permet de vérifier si la répartition des cases noires sur la grille permet une jouabilité optimale.
-    Si la grille contient une ou plusieurs îles de cases noires, la fonction retourne False.
-    Si la grille est jouable, la fonction renvoie True.
+    Vérifie que toutes les cases jouables sont reliées entre elles et à la première ligne :
+    aucune zone n'est isolée par les cases noires.
 
     :param cases_noires: liste des cases noires
     :return: True si la liste de cases noires sur la grille est jouable, False sinon
@@ -220,6 +219,7 @@ def voisins(l, c):
     if c < COLONNES-1: v.append((l, c+1))
     return v
 
-#1 - case noir
-#2 - pions jouable
-#3 - pion retournee
+#0 - case vidée
+#1 - case noire
+#2 - pion capturable
+#3 - pion pas encore capturable

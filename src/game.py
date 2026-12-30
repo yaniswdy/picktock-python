@@ -57,7 +57,7 @@ def boucle_jeu(plateau, hard_mode=False, multijoueur=False,
     La boucle principale du jeu, celle qui fait tourner tous les modes de jeu selon l’état des paramètres.
 
     :param plateau: plateau du jeu
-    :param hard_mode: booléen ; si True, le râtelier fonctionne comme une pile, sinon le jeu est en mode normal
+    :param hard_mode: booléen ; si True, seul le dernier jeton du râtelier est visible
     :param multijoueur: booléen ; si True, deux joueurs peuvent jouer
     :param joueur_actif: détermine le joueur actif (joueur 1 si valeur == 1, joueur 2 si valeur == 2),
                           permet de gérer l’incrémentation du score ainsi que la sauvegarde
