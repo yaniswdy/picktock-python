@@ -11,7 +11,9 @@ Le but : vider un plateau de jetons de couleur en formant des triplettes dans un
 
 - **3 modes de jeu** : Solo, Multijoueur (2 joueurs en local, au tour par tour) et Hard Mode
 - **3 niveaux de difficulté** qui font varier le nombre de cases noires et de couleurs
-- **Plateau généré aléatoirement**, avec vérification qu'il reste jouable (parcours en largeur, pas de zone isolée)
+- **Plateau généré aléatoirement**, avec deux vérifications :
+  - **connexité** : aucune zone isolée par les cases noires (parcours en largeur, BFS)
+  - **solvabilité** : au moins un ordre de captures vide le plateau (recherche en profondeur, DFS). Cela ne garantit pas de gagner : on peut se bloquer soi-même et, en multijoueur, être bloqué par l'adversaire
 - **Sauvegarde et chargement** d'une partie (un emplacement par mode, au format JSON)
 - **Profils joueurs et classement** des meilleurs scores (parties à un joueur)
 - **Règles intégrées** au jeu, sur deux pages
@@ -58,7 +60,7 @@ Les profils (`player.json`) et les sauvegardes sont créés dans le dossier `src
 
 ```
 src/
-├── main.py        # Point d'entrée : crée la fenêtre et lance le menu
+├── main.py        # Point d'entrée : demande le pseudo, crée la fenêtre et lance le menu
 ├── menu.py        # Menu principal, choix de la difficulté, règles, classement, sauvegardes
 ├── game.py        # Boucle de jeu (clics, captures, scores, fin de partie)
 ├── plateau.py     # Génération du plateau, cases noires, voisins, plateau vide
@@ -74,8 +76,8 @@ src/
 
 - Découper un programme en **modules** aux responsabilités claires
 - Écrire une **boucle d'événements** pour une interface graphique (clics, rafraîchissement)
-- Utiliser un **algorithme de parcours en largeur (BFS)** pour garantir qu'un plateau aléatoire reste jouable
-- **Persister des données** en JSON (sauvegardes, profils, classement), avec gestion des fichiers absents ou corrompus
+- Utiliser un **parcours en largeur (BFS)** pour vérifier que le plateau est connexe, et une **recherche en profondeur (DFS)** pour ne garder que des plateaux ayant une solution
+- **Persister des données** en JSON (sauvegardes, profils, classement), avec validation à la lecture : un fichier absent ou invalide ne fait pas planter le jeu, et un fichier invalide est renommé en `.bak` au lieu d'être écrasé
 - Gérer plusieurs **modes de jeu** avec une seule boucle paramétrée
 
 ## Auteur

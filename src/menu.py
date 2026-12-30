@@ -2,15 +2,15 @@ from fltk import *
 from affichage import bouton_relief
 from plateau import generer_plateau
 from game import boucle_jeu
-from sauvegarde import charger_partie, profilplayer
+from sauvegarde import charger_partie, lire_joueurs
 from config import *
 from config import LARGEUR, HAUTEUR
-import json
 
-def afficher_menu():
+def afficher_menu(message=""):
     """
-    Sert a afficher le menu du jeu a l'écran
-    n'a pas de parametre et ne renvoie rien
+    Sert a afficher le menu du jeu a l'écran et ne renvoie rien
+
+    :param message: ligne d'information affichée sous les boutons (vide par défaut)
     """
     efface_tout()
 
@@ -36,6 +36,9 @@ def afficher_menu():
     for label, y in boutons:
         bouton_relief(LARGEUR//2 - 160, y - 30,
                       LARGEUR//2 + 160, y + 30, label)
+
+    texte(LARGEUR//2, 740, message,
+          taille=18, couleur="#3a3a3a", ancrage="center")
 
     mise_a_jour()
 
@@ -96,19 +99,15 @@ def afficher_page_sauvegardes():
 
 def afficher_classement_solo():
     """
-    Ouvre le fichier "player.json" en mode lecture puis grace à json.load(f) il convertit le texte de ce fichier pour qu'il soit utilisé en python,
+    Lit les profils du fichier "player.json" avec lire_joueurs() ; s'il est absent ou invalide, le classement est vide.
     On utilise la fonction sorted() pour trier la liste contenue dans la variable "players" :
         - en fonction des points,
         - et dans l'ordre décroissant.
     Puis on utilise une boucle "for" pour créer le classement.
     La couleur et la taille du texte change en fonction de la position du joueur dans le classement.
     """
-    try:
-        with open(FICHIER_JOUEURS, "r") as f:
-            players = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        players = []
-        
+    players = lire_joueurs(FICHIER_JOUEURS) or []
+
     efface_tout()  
     joueurs_trier = sorted(players, key=lambda x: x["pts"], reverse=True)
     
@@ -141,10 +140,12 @@ def afficher_classement_solo():
                 return    
             
 
-def boucle_menu():
+def boucle_menu(pseudo):
     """
     Cette fonction permet de choisir un bouton dans le menu et de l’exécuter.
-    La fonction ne prend aucun paramètre et ne retourne rien.
+
+    :param pseudo: pseudo du joueur, transmis à chaque partie
+    :return: ne retourne rien
     """
     afficher_menu()
 
@@ -166,7 +167,7 @@ def boucle_menu():
                     continue
 
                 plateau = generer_plateau(choix)
-                boucle_jeu(plateau, difficulte=choix, callback_retour_menu=afficher_menu)
+                boucle_jeu(plateau, difficulte=choix, callback_retour_menu=afficher_menu, pseudo=pseudo)
                 continue
 
             # MULTI
@@ -177,7 +178,7 @@ def boucle_menu():
                     continue
 
                 plateau = generer_plateau(choix)
-                boucle_jeu(plateau, difficulte=choix, multijoueur=True, callback_retour_menu=afficher_menu)
+                boucle_jeu(plateau, difficulte=choix, multijoueur=True, callback_retour_menu=afficher_menu, pseudo=pseudo)
                 continue
 
             # HARD MODE
@@ -188,7 +189,7 @@ def boucle_menu():
                     continue
 
                 plateau = generer_plateau(choix)
-                boucle_jeu(plateau, difficulte=choix, hard_mode=True, callback_retour_menu=afficher_menu)
+                boucle_jeu(plateau, difficulte=choix, hard_mode=True, callback_retour_menu=afficher_menu, pseudo=pseudo)
                 continue
             # CHARGER SAUVEGARDE
             elif 450-30 <= y <= 450+30 and LARGEUR//2 - 160 <= x <= LARGEUR//2 + 160:
@@ -205,6 +206,7 @@ def boucle_menu():
                     continue
 
                 sauvegarde = charger_partie(fichier)
+                message = ""
 
                 if sauvegarde is not None:
                     (plateau, ratelier, hard_mode, multijoueur,
@@ -219,10 +221,15 @@ def boucle_menu():
                         joueur_actif=joueur_actif,
                         score_j1=score_j1,
                         score_j2=score_j2,
-                        ratelier=ratelier
+                        ratelier=ratelier,
+                        pseudo=pseudo
                     )
+                elif fichier.exists():
+                    message = "Sauvegarde illisible (fichier conservé)."
+                else:
+                    message = "Aucune sauvegarde pour ce mode."
 
-                afficher_menu()
+                afficher_menu(message)
 
 
             # REGLES
