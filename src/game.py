@@ -1,5 +1,6 @@
 from fltk import *
-from affichage import afficher_plateau, bouton_relief
+from affichage import (BOUTON_MENU, BOUTON_SAUVEGARDER, afficher_plateau, bouton, dans, ecrire,
+                       nouvelle_page)
 from plateau import voisins, plateau_vide
 from ratelier import verifier_ratelier
 from sauvegarde import sauvegarder_partie, mettre_a_jour_classement
@@ -7,8 +8,51 @@ from utils import clic_to_case
 from config import *
 
 
+def attendre_bouton(boutons):
+    """
+    Attend que l'utilisateur clique sur un des boutons de la page.
+    Fermer la fenêtre quitte le jeu.
+
+    :param boutons: dictionnaire {libellé: zone (x1, y1, x2, y2)}
+    :return: le libellé du bouton cliqué
+    """
+    while True:
+        ev = attend_ev()
+        if type_ev(ev) == "Quitte":
+            ferme_fenetre()
+            exit()
+        if type_ev(ev) == "ClicGauche":
+            for libelle, zone in boutons.items():
+                if dans(zone, abscisse(ev), ordonnee(ev)):
+                    return libelle
+
+
+def confirmer_depart():
+    """
+    Demande au joueur s'il veut vraiment quitter une partie dont les derniers coups
+    ne sont pas sauvegardés.
+
+    :return: True s'il quitte la partie, False s'il la continue
+    """
+    # « Continuer » n'est pas au-dessus du plateau : le 2e clic d'un double-clic
+    # capturerait un jeton au retour dans la partie.
+    boutons = {
+        "Quitter sans sauvegarder": (285, 350, 540, 400),
+        "Continuer la partie": (560, 350, 815, 400)
+    }
+    nouvelle_page()
+    ecrire(LARGEUR//2, 220, "Quitter la partie ?", 34, ancrage="center", police=POLICE_TITRE)
+    ecrire(LARGEUR//2, 280, "Les coups joués depuis la dernière sauvegarde seront perdus.", 18,
+           TEXTE_SECONDAIRE, ancrage="center")
+    for libelle, zone in boutons.items():
+        bouton(zone, libelle, principal=(libelle == "Continuer la partie"))
+    mise_a_jour()
+    return attendre_bouton(boutons) == "Quitter sans sauvegarder"
+
+
 def boucle_jeu(plateau, hard_mode=False, multijoueur=False,
-               joueur_actif=1, score_j1=0, score_j2=0, ratelier=None, callback_retour_menu=None, pseudo=""):
+               joueur_actif=1, score_j1=0, score_j2=0, ratelier=None, callback_retour_menu=None, pseudo="",
+               difficulte=None):
     """
     La boucle principale du jeu, celle qui fait tourner tous les modes de jeu selon l’état des paramètres.
 
@@ -25,7 +69,8 @@ def boucle_jeu(plateau, hard_mode=False, multijoueur=False,
                                  (callback_retour_menu = afficher_menu) pour éviter un problème
                                  de dépendance circulaire ; sinon, les deux modules game.py et menu.py
                                  s’appelleraient mutuellement, ce qui ferait crasher le jeu
-    :param pseudo: pseudo du joueur, retourné par la fonction profilplayer()
+    :param pseudo: pseudo du joueur, saisi sur la page afficher_page_pseudo()
+    :param difficulte: difficulté de la partie, ou None si elle est inconnue (anciennes sauvegardes)
     :return: ne retourne rien
 """
     if hard_mode:
@@ -41,111 +86,93 @@ def boucle_jeu(plateau, hard_mode=False, multijoueur=False,
     game_over = len(ratelier) >= TAILLE_RATELIER
     victoire = plateau_vide(plateau)
 
-    afficher_plateau(plateau, ratelier,
-                     game_over, victoire,
-                     hard_mode, multijoueur,
-                     joueur_actif, score_j1, score_j2)
+    a_sauvegarder = False   # True si des coups seraient perdus en quittant la partie
+    message_score = ""      # problème d'enregistrement du score, affiché à la fin
 
-    # Coordonnées du bouton Retour au menu
-    bouton_x1, bouton_y1 = LARGEUR - 230, 20   # coin supérieur gauche
-    bouton_x2, bouton_y2 = LARGEUR - 30, 70    # coin inférieur droit
+    def afficher():
+        afficher_plateau(plateau, ratelier,
+                         game_over, victoire,
+                         hard_mode, multijoueur,
+                         joueur_actif, score_j1, score_j2,
+                         message_score, difficulte)
 
-    # Dessiner le bouton Retour au menu
-    bouton_relief(bouton_x1, bouton_y1, bouton_x2, bouton_y2, "Retour au menu", 18)
-    mise_a_jour()
-
-    # Bouton sauvegarde
-    save_x1, save_y1 = LARGEUR - 230, 90
-    save_x2, save_y2 = LARGEUR - 30, 140
-
-    bouton_relief(save_x1, save_y1, save_x2, save_y2, "Sauvegarder", 18)
-    mise_a_jour()
+    afficher()
 
     while True:
         ev = attend_ev()
-        if type_ev(ev) == "Quitte":
-            ferme_fenetre()
-            exit()
+        fermeture = type_ev(ev) == "Quitte"
+        if not fermeture and type_ev(ev) != "ClicGauche":
+            continue
 
-        elif type_ev(ev) == "ClicGauche":
-            mx, my = abscisse(ev), ordonnee(ev)
-            if bouton_x1 <= mx <= bouton_x2 and bouton_y1 <= my <= bouton_y2:
-                if callback_retour_menu:
-                    callback_retour_menu()
-                return # retourne au menu
-
-            if save_x1 <= mx <= save_x2 and save_y1 <= my <= save_y2:
-
-                # Sauvegarde
-                try:
-                    sauvegarder_partie(
-                        chemin_sauvegarde(mode_sauvegarde),
-                        plateau,
-                        ratelier,
-                        hard_mode,
-                        multijoueur,
-                        joueur_actif,
-                        score_j1,
-                        score_j2
-                    )
-                    message = "Partie sauvegardée"
-                except OSError:
-                    message = "Sauvegarde impossible"
-
-                # Afficher le message pendant 1 seconde
-                texte(LARGEUR - 130, 165, message, taille=16, ancrage="center", tag="message")
-                attente(1)
-                efface("message")
+        if fermeture or dans(BOUTON_MENU, abscisse(ev), ordonnee(ev)):
+            partie_finie = game_over or victoire
+            if a_sauvegarder and not partie_finie and not confirmer_depart():
+                afficher()
                 continue
+            if fermeture:
+                ferme_fenetre()
+                exit()
+            if callback_retour_menu:
+                callback_retour_menu()
+            return # retourne au menu
 
+        elif dans(BOUTON_SAUVEGARDER, abscisse(ev), ordonnee(ev)):
+            # Sauvegarde
+            try:
+                copie = sauvegarder_partie(
+                    chemin_sauvegarde(mode_sauvegarde),
+                    plateau,
+                    ratelier,
+                    hard_mode,
+                    multijoueur,
+                    joueur_actif,
+                    score_j1,
+                    score_j2,
+                    difficulte
+                )
+                message = "Partie sauvegardée"
+                if copie:
+                    message += f"\nAncien fichier conservé : {copie}"
+                a_sauvegarder = False
+            except OSError:
+                message = "Sauvegarde impossible"
 
-            elif not game_over:
-                lig, col = clic_to_case(ev)
+            # Afficher le message pendant 1 seconde
+            ecrire(BOUTON_MENU[2], 80, message, 15, ancrage="ne", tag="message")
+            attente(1)
+            efface("message")
 
-                if 0 <= lig < LIGNES and 0 <= col < COLONNES:
-                    etat, couleur = plateau[lig][col]
+        elif not game_over:
+            lig, col = clic_to_case(ev)
 
-                    if etat == 2:
-                        plateau[lig][col] = [0, None]
-                        ratelier.append(couleur)
+            if 0 <= lig < LIGNES and 0 <= col < COLONNES:
+                etat, couleur = plateau[lig][col]
 
-                        gained = verifier_ratelier(ratelier)
+                if etat == 2:
+                    plateau[lig][col] = [0, None]
+                    ratelier.append(couleur)
+                    a_sauvegarder = True
 
-                        if multijoueur:
-                            if joueur_actif == 1:
-                                score_j1 += gained
-                            else:
-                                score_j2 += gained
-                        else:
-                            score_j1 += gained
+                    gained = verifier_ratelier(ratelier)
 
-                        if len(ratelier) >= TAILLE_RATELIER:
-                            game_over = True
-                            # Le classement ne concerne que les parties à un joueur
-                            if not multijoueur:
-                                mettre_a_jour_classement(pseudo, score_j1)
+                    if multijoueur and joueur_actif == 2:
+                        score_j2 += gained
+                    else:
+                        score_j1 += gained
 
-                        for vy, vx in voisins(lig, col):
-                            vet, vcoul = plateau[vy][vx]
-                            if vet == 3:
-                                plateau[vy][vx] = [2, vcoul]
+                    for vy, vx in voisins(lig, col):
+                        vet, vcoul = plateau[vy][vx]
+                        if vet == 3:
+                            plateau[vy][vx] = [2, vcoul]
 
-                        victoire = plateau_vide(plateau)
-                        
-                        if victoire and not multijoueur:
-                            mettre_a_jour_classement(pseudo, score_j1)
-                            
-                            
-                        if multijoueur and not game_over and not victoire:
-                            joueur_actif = 1 if joueur_actif == 2 else 2
+                    game_over = len(ratelier) >= TAILLE_RATELIER
+                    victoire = plateau_vide(plateau)
 
-                        afficher_plateau(
-                            plateau, ratelier,
-                            game_over, victoire,
-                            hard_mode, multijoueur,
-                            joueur_actif, score_j1, score_j2
-                        )
-                        bouton_relief(bouton_x1, bouton_y1, bouton_x2, bouton_y2, "Retour au menu", 18)
-                        bouton_relief(save_x1, save_y1, save_x2, save_y2, "Sauvegarder", 18)
-                        mise_a_jour()
+                    if game_over or victoire:
+                        # Le classement ne concerne que les parties à un joueur
+                        if not multijoueur:
+                            message_score = mettre_a_jour_classement(pseudo, score_j1)
+                    elif multijoueur:
+                        joueur_actif = 1 if joueur_actif == 2 else 2
 
+                    afficher()

@@ -16,7 +16,7 @@ Le but : vider un plateau de jetons de couleur en formant des triplettes dans un
   - **solvabilité** : au moins un ordre de captures vide le plateau (recherche en profondeur, DFS). Cela ne garantit pas de gagner : on peut se bloquer soi-même et, en multijoueur, être bloqué par l'adversaire
 - **Sauvegarde et chargement** d'une partie (un emplacement par mode, au format JSON)
 - **Profils joueurs et classement** des meilleurs scores (parties à un joueur)
-- **Règles intégrées** au jeu, sur deux pages
+- **Règles intégrées** au jeu, sur trois pages
 
 | Menu principal | Règles du jeu |
 |---|---|
@@ -25,7 +25,7 @@ Le but : vider un plateau de jetons de couleur en formant des triplettes dans un
 ## Règles du jeu
 
 - Le plateau fait 10 × 8 cases, avec des cases noires et des jetons de couleur.
-- Un jeton **plein** est capturable ; un jeton **creux** (cercle blanc) ne l'est pas encore.
+- Un grand jeton **plein**, cerclé de blanc, est capturable ; un petit **anneau creux** ne l'est pas encore. Chaque couleur a aussi son symbole.
   Au départ, seule la première ligne est capturable.
 - Capturer un jeton rend capturables ses voisins (haut, bas, gauche, droite).
 - Chaque jeton capturé va dans le **râtelier** (5 places). Trois jetons de la même couleur forment une triplette, qui disparaît et rapporte **1 point**, ou **2 points** si le 3e jeton arrive en 5e place.
@@ -52,9 +52,11 @@ cd picktock-python
 python src/main.py
 ```
 
-Au lancement, le jeu demande votre **pseudo dans le terminal**, puis ouvre la fenêtre de jeu.
+Au lancement, la fenêtre de jeu s'ouvre et demande votre **pseudo**, puis affiche le menu.
 
 Les profils (`player.json`) et les sauvegardes sont créés dans le dossier `src/`, quel que soit le dossier depuis lequel le jeu est lancé.
+
+**Taille d'écran** : la fenêtre a une taille fixe, prévue pour un écran d'au moins 1366 × 768 avec un affichage à 100 %. Si Windows agrandit l'affichage, il agrandit aussi la fenêtre : à 125 % sur un écran 1366 × 768, ou à 150 % sur un écran 1920 × 1080, le bas de la fenêtre dépasse de l'écran. Dans ce cas, réduisez la valeur dans *Paramètres > Système > Affichage > Mise à l'échelle*.
 
 ## Tests
 
@@ -67,12 +69,12 @@ python -m pytest
 
 ```
 src/
-├── main.py        # Point d'entrée : demande le pseudo, crée la fenêtre et lance le menu
-├── menu.py        # Menu principal, choix de la difficulté, règles, classement, sauvegardes
-├── game.py        # Boucle de jeu (clics, captures, scores, fin de partie)
+├── main.py        # Point d'entrée : crée la fenêtre, demande le pseudo et lance le menu
+├── menu.py        # Saisie du pseudo, menu principal, choix de la difficulté, règles, classement, sauvegardes
+├── game.py        # Boucle de jeu (clics, captures, scores, fin de partie, confirmation de départ)
 ├── plateau.py     # Génération du plateau, cases noires, voisins, plateau vide
 ├── ratelier.py    # Détection des triplettes et calcul des points
-├── affichage.py   # Dessin du plateau, des jetons, du râtelier et du score
+├── affichage.py   # Outils de dessin (boutons, jetons, titre) et écran de jeu
 ├── sauvegarde.py  # Sauvegarde / chargement JSON et profils joueurs
 ├── utils.py       # Conversion d'un clic en case de la grille
 ├── config.py      # Constantes (fenêtre, plateau, couleurs) et chemins des fichiers

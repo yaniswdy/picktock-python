@@ -1,9 +1,12 @@
 import json
+import re
+from collections import deque
 from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
 
+from conftest import clic
 from sauvegarde import (charger_partie, mettre_a_jour_classement, profilplayer,
                         sauvegarder_partie)
 
@@ -11,6 +14,16 @@ RACINE = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 CLES = ["plateau", "ratelier", "hard_mode", "multijoueur", "joueur_actif",
         "score_j1", "score_j2"]
+
+
+def verifier_classement_vide(menu, ecran):
+    """Titre, message de liste vide, aucune ligne de score ; « Retour » quitte la page."""
+    ecran.evenements = deque([clic("Retour")])
+    menu.afficher_classement_solo()
+    assert "Les dix meilleurs scores" in ecran.chaines
+    assert set(ecran.chaines) - {"Les dix meilleurs scores", "Retour"}, "aucun message de liste vide"
+    assert not any(re.search(r"\d+ points?$", t) for t in ecran.chaines)
+    assert not any("joueur_a" in t for t in ecran.chaines)
 
 
 def donnees(mode="solo"):
@@ -77,7 +90,7 @@ def test_anciennes_sauvegardes_se_chargent_sans_etre_modifiees(tmp_path, mode):
     fichier = tmp_path / "s.json"
     fichier.write_bytes((FIXTURES / f"sauvegarde_{mode}.json").read_bytes())
     avant = fichier.read_bytes()
-    assert charger_partie(fichier) == tuple(donnees(mode)[c] for c in CLES)
+    assert charger_partie(fichier) == (*(donnees(mode)[c] for c in CLES), None)
     assert fichier.read_bytes() == avant
 
 
@@ -109,7 +122,7 @@ def test_format_inchange_et_pas_de_bak_inutile(tmp_path):
     fichier = tmp_path / "s.json"
     sauver(fichier)  # absent
     sauver(fichier)  # valide
-    assert json.loads(fichier.read_text()) == donnees()
+    assert json.loads(fichier.read_text()) == {**donnees(), "difficulte": None}
     assert list(tmp_path.iterdir()) == [fichier]
 
 
@@ -120,7 +133,7 @@ def test_fichiers_corrompus_mis_de_cote_sans_ecraser(tmp_path, capsys):
         fichier.write_bytes(contenu)
         sauver(fichier)
         assert charger_partie(fichier) is not None
-        assert capsys.readouterr().out.strip(), "aucun message dans le terminal"
+        assert capsys.readouterr().out == "", "plus aucun print dans src/"
         noms = ["s.json.bak", "s.json.bak2", "s.json.bak3"][:numero]
         assert [(tmp_path / n).read_bytes() for n in noms] == contenus[:numero]
 
@@ -149,22 +162,17 @@ PROFILS_INVALIDES = {
 }
 
 
-def saisies(monkeypatch, *reponses):
-    source = iter(reponses)
-    monkeypatch.setattr("builtins.input", lambda *a: next(source))
-
-
 @pytest.mark.parametrize("contenu", PROFILS_INVALIDES.values(), ids=PROFILS_INVALIDES)
-def test_profil_corrompu_mis_de_cote(tmp_path, monkeypatch, capsys, contenu):
+def test_profil_corrompu_mis_de_cote(tmp_path, capsys, contenu):
     fichier = tmp_path / "player.json"
     fichier.write_bytes(contenu)
     (tmp_path / "player.json.bak").write_bytes(b"ancien")
-    saisies(monkeypatch, "Ana")
-    assert profilplayer(fichier) == "Ana"
+    message = profilplayer("Ana", fichier)
     assert (tmp_path / "player.json.bak").read_bytes() == b"ancien"
     assert (tmp_path / "player.json.bak2").read_bytes() == contenu
     assert json.loads(fichier.read_text()) == [{"pseudo": "Ana", "pts": 0}]
-    assert "bak2" in capsys.readouterr().out
+    assert "player.json.bak2" in message
+    assert capsys.readouterr().out == ""
 
 
 @pytest.mark.parametrize("contenu", PROFILS_INVALIDES.values(), ids=PROFILS_INVALIDES)
@@ -179,43 +187,28 @@ def test_classement_n_ecrase_pas_un_profil_invalide(tmp_path, contenu):
 # la lecture est partagée et déjà couverte ci-dessus : trois cas suffisent pour l'affichage
 @pytest.mark.parametrize("contenu", [PROFILS_INVALIDES[n] for n in ("tronque", "dictionnaire", "pts_texte")],
                          ids=["tronque", "dictionnaire", "pts_texte"])
-def test_classement_affiche_vide_si_profil_invalide(tmp_path, monkeypatch, modules_ui, contenu):
-    import sauvegarde
-    _, menu = modules_ui
+def test_classement_affiche_vide_si_profil_invalide(tmp_path, modules_ui, ecran, contenu):
     fichier = tmp_path / "player.json"
     fichier.write_bytes(contenu)
-    textes = []
-    for module in (menu, sauvegarde):
-        monkeypatch.setattr(module, "FICHIER_JOUEURS", fichier, raising=False)
-    for nom in ("efface_tout", "bouton_relief", "mise_a_jour"):
-        monkeypatch.setattr(menu, nom, lambda *a, **k: None)
-    monkeypatch.setattr(menu, "texte", lambda x, y, t, **k: textes.append(t))
-    monkeypatch.setattr(menu, "attend_ev", lambda: "clic")
-    monkeypatch.setattr(menu, "type_ev", lambda ev: "ClicGauche")
-    monkeypatch.setattr(menu, "abscisse", lambda ev: 100)
-    monkeypatch.setattr(menu, "ordonnee", lambda ev: 50)
-    menu.afficher_classement_solo()
-    assert textes == ["Classement SOLO"]
+    verifier_classement_vide(modules_ui[1], ecran)
     assert fichier.read_bytes() == contenu
 
 
-def test_ancien_player_json_reste_valide(tmp_path, monkeypatch):
+def test_ancien_player_json_reste_valide(tmp_path):
     fichier = tmp_path / "player.json"
     fichier.write_bytes((FIXTURES / "player.json").read_bytes())
-    saisies(monkeypatch, "joueur_a")
-    profilplayer(fichier)
+    assert profilplayer("joueur_a", fichier) == "Bon retour parmi nous joueur_a !"
     assert fichier.read_bytes() == (FIXTURES / "player.json").read_bytes()
-    mettre_a_jour_classement("joueur_a", 7, fichier)
-    mettre_a_jour_classement("joueur_a", 3, fichier)
+    assert mettre_a_jour_classement("joueur_a", 7, fichier) == ""
+    assert mettre_a_jour_classement("joueur_a", 3, fichier) == ""
     assert json.loads(fichier.read_text()) == [
         {"pseudo": "joueur_a", "pts": 7}, {"pseudo": "joueur_b", "pts": 0}]
     assert list(tmp_path.iterdir()) == [fichier]
 
 
-def test_pseudo_vide_redemande_et_saisie_conservee(tmp_path, monkeypatch):
+def test_nouveau_profil_pseudo_conserve_tel_quel(tmp_path):
     fichier = tmp_path / "player.json"
-    saisies(monkeypatch, "", "   ", "\t", " Ana ")
-    assert profilplayer(fichier) == " Ana "
+    assert profilplayer(" Ana ", fichier) == "Bienvenue  Ana  !"
     assert json.loads(fichier.read_text()) == [{"pseudo": " Ana ", "pts": 0}]
 
 

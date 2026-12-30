@@ -4,77 +4,77 @@ import random
 import runpy
 import subprocess
 import sys
+from collections import deque
 from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
 import plateau
-from config import (COLONNES, LARGEUR, LIGNES, OFFSETX, OFFSETY, TAILLE_CASE)
+from conftest import QUITTE, Fin, au, clic
+from config import COLONNES, LIGNES, OFFSETX, OFFSETY, TAILLE_CASE
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 MODES = {"solo": {}, "multi": {"multijoueur": True}, "hard": {"hard_mode": True}}
-RETOUR = ("ClicGauche", LARGEUR - 130, 45)
-SAUVEGARDER = ("ClicGauche", LARGEUR - 130, 115)
-
-
-class Fin(Exception):
-    """Remplace exit()."""
+RETOUR = clic("Menu")
+SAUVEGARDER = clic("Sauvegarder")
+ABANDONNER = clic("Quitter sans sauvegarder")  # confirmation : coups non sauvegardés
 
 
 def clic_case(l, c):
-    return ("ClicGauche",
-            OFFSETX + c * TAILLE_CASE + TAILLE_CASE // 2,
-            OFFSETY + l * TAILLE_CASE + TAILLE_CASE // 2)
+    return au(OFFSETX + c * TAILLE_CASE + TAILLE_CASE // 2,
+              OFFSETY + l * TAILLE_CASE + TAILLE_CASE // 2)
 
 
-def doubler_fltk(monkeypatch, *modules):
-    """Événements = tuples (type, x, y) ; tout le dessin est neutralisé."""
-    import utils
-    doublures = {
-        "type_ev": lambda ev: ev[0],
-        "abscisse": lambda ev: ev[1],
-        "ordonnee": lambda ev: ev[2],
-        **{nom: lambda *a, **k: None for nom in
-           ("mise_a_jour", "bouton_relief", "attente", "ferme_fenetre",
-            "efface_tout", "efface", "texte")},
-    }
-
-    def sortie(*a):
-        raise Fin
-
-    for module in (*modules, utils):
-        for nom, doublure in doublures.items():
-            monkeypatch.setattr(module, nom, doublure, raising=False)
-        monkeypatch.setattr(module, "exit", sortie, raising=False)
-
-
-@pytest.fixture
-def jeu(monkeypatch, modules_ui, tmp_path):
-    """Lance la vraie boucle_jeu ; renvoie (lancer, affichages, classement)."""
-    game, _ = modules_ui
-    doubler_fltk(monkeypatch, game)
-    signature = inspect.signature(__import__("affichage").afficher_plateau)
+def preparer_jeu(monkeypatch, game, ecran, vrai):
+    """Vraie boucle_jeu, dessin confié à « vrai » ; renvoie (lancer, affichages, classement)."""
+    signature = inspect.signature(vrai)
     affichages, classement = [], []
 
     def afficher(*a, **k):
         args = signature.bind(*a, **k)
         args.apply_defaults()
         affichages.append(dict(args.arguments))
+        vrai(**args.arguments)
 
     monkeypatch.setattr(game, "afficher_plateau", afficher)
     monkeypatch.setattr(game, "mettre_a_jour_classement",
-                        lambda pseudo, score, *a: classement.append((pseudo, score)))
-    monkeypatch.setattr(game, "chemin_sauvegarde",
-                        lambda mode: tmp_path / f"sauvegarde_{mode}.json")
+                        lambda pseudo, score, *a: classement.append((pseudo, score)) or "")
 
     def lancer(p, evenements, **options):
-        source = iter(evenements)
-        monkeypatch.setattr(game, "attend_ev", lambda: next(source))
+        ecran.evenements = deque(evenements)
         game.boucle_jeu(p, **options)
+        assert not ecran.evenements, "boucle_jeu est revenue avant la fin du scénario"
 
     return lancer, affichages, classement
+
+
+@pytest.fixture
+def jeu(monkeypatch, modules_ui, ecran):
+    game = modules_ui[0]
+    return preparer_jeu(monkeypatch, game, ecran, game.afficher_plateau)
+
+
+@pytest.fixture
+def jeu_sans_dessin(monkeypatch, modules_ui, ecran):
+    """
+    Pour les tests de règles sur des centaines de parties : redessiner le plateau à chaque coup
+    prend l'essentiel du temps. Seuls les libellés des deux boutons sont posés, au centre des
+    zones que boucle_jeu teste. Le vrai dessin est couvert par les autres tests.
+    """
+    game = modules_ui[0]
+    vrai = game.afficher_plateau
+
+    def boutons_seuls(**arguments):
+        ecran.efface_tout()
+        for libelle, (x1, y1, x2, y2) in (("Sauvegarder", game.BOUTON_SAUVEGARDER),
+                                          ("Menu", game.BOUTON_MENU)):
+            ecran.texte((x1 + x2) // 2, (y1 + y2) // 2, libelle)
+
+    boutons_seuls.__signature__ = inspect.signature(vrai)  # un mauvais appel échoue toujours
+    return preparer_jeu(monkeypatch, game, ecran, boutons_seuls)
 
 
 @lru_cache(maxsize=None)
@@ -90,18 +90,26 @@ def plateaux_resolus(difficulte):
 
 
 def rejouer(p, captures):
-    """Chaque clic doit viser une case capturable et la vider."""
-    for l, c in captures:
-        assert p[l][c][0] == 2, f"case {(l, c)} non capturable : {p[l][c]}"
-        yield clic_case(l, c)
-        assert p[l][c] == [0, None], f"case {(l, c)} non capturée"
-    yield RETOUR
+    """Chaque clic doit viser une case capturable et la vider, puis retour au menu."""
+    def action(precedente, case):
+        def jouer_coup(ecran):
+            if precedente:
+                l, c = precedente
+                assert p[l][c] == [0, None], f"case {precedente} non capturée"
+            if case is None:
+                return RETOUR(ecran)
+            l, c = case
+            assert p[l][c][0] == 2, f"case {case} non capturable : {p[l][c]}"
+            return clic_case(l, c)
+        return jouer_coup
+
+    return [action(*paire) for paire in zip([None, *captures], [*captures, None])]
 
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("difficulte", ["facile", "moyen", "difficile"])
-def test_solutions_rejouees_avec_les_vraies_regles(jeu, difficulte, mode):
-    lancer, affichages, classement = jeu
+def test_solutions_rejouees_avec_les_vraies_regles(jeu_sans_dessin, difficulte, mode):
+    lancer, affichages, classement = jeu_sans_dessin
     for graine, original, captures in plateaux_resolus(difficulte):
         affichages.clear()
         classement.clear()
@@ -153,7 +161,7 @@ def test_partie_en_cours_rechargee_reprend(jeu, mode):
     lancer, affichages, classement = jeu
     p = plateau_en_cours()
     ratelier = ["green", "yellow"]
-    lancer(p, [clic_case(0, 0), RETOUR], ratelier=ratelier, pseudo="Testeur", **MODES[mode])
+    lancer(p, [clic_case(0, 0), RETOUR, ABANDONNER], ratelier=ratelier, pseudo="Testeur", **MODES[mode])
     assert p[0][0] == [0, None] and p[1][0] == [2, "blue"]
     assert ratelier == ["green", "yellow", "red"]
     assert not affichages[0]["game_over"] and not affichages[0]["victoire"]
@@ -168,7 +176,9 @@ def test_defaite_sauvegardee_puis_rechargee_classement_une_seule_fois(jeu, tmp_p
            ratelier=["blue", "green", "yellow", "orange"], score_j1=3, pseudo="Testeur")
     assert classement == [("Testeur", 3)]
 
-    p2, ratelier, hard, multi, actif, s1, s2 = charger_partie(tmp_path / "sauvegarde_solo.json")
+    p2, ratelier, hard, multi, actif, s1, s2, difficulte = charger_partie(
+        tmp_path / "sauvegarde_solo.json")
+    assert difficulte is None
     affichages.clear()
     lancer(p2, [clic_case(0, 1), RETOUR], ratelier=ratelier, hard_mode=hard,
            multijoueur=multi, joueur_actif=actif, score_j1=s1, score_j2=s2, pseudo="Testeur")
@@ -178,10 +188,10 @@ def test_defaite_sauvegardee_puis_rechargee_classement_une_seule_fois(jeu, tmp_p
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_sauvegardes_en_cours_de_partie_ne_changent_rien(jeu, tmp_path, mode):
+def test_sauvegardes_en_cours_de_partie_ne_changent_rien(jeu_sans_dessin, tmp_path, mode):
     """Sauvegarder, quitter et recharger deux fois donne la même fin qu'une partie d'une traite."""
     from sauvegarde import charger_partie
-    lancer, affichages, classement = jeu
+    lancer, affichages, classement = jeu_sans_dessin
     for graine, original, captures in plateaux_resolus("difficile")[:10]:
         affichages.clear()
         classement.clear()
@@ -191,16 +201,18 @@ def test_sauvegardes_en_cours_de_partie_ne_changent_rien(jeu, tmp_path, mode):
         attendu = (affichages[-1]["score_j1"], affichages[-1]["score_j2"], list(classement))
 
         classement.clear()
-        etat = dict(p=deepcopy(original), options=dict(MODES[mode]))
+        etat = dict(p=deepcopy(original), options=dict(MODES[mode], difficulte="difficile"))
         tiers = len(captures) // 3
         for morceau in (captures[:tiers], captures[tiers:2 * tiers], captures[2 * tiers:]):
             affichages.clear()
             lancer(etat["p"], [*(clic_case(*c) for c in morceau), SAUVEGARDER, RETOUR],
                    pseudo="Testeur", **etat["options"])
-            p, ratelier, hard, multi, actif, s1, s2 = charger_partie(
+            p, ratelier, hard, multi, actif, s1, s2, difficulte = charger_partie(
                 tmp_path / f"sauvegarde_{mode}.json")
+            assert difficulte == "difficile", graine
             etat = dict(p=p, options=dict(ratelier=ratelier, hard_mode=hard, multijoueur=multi,
-                                          joueur_actif=actif, score_j1=s1, score_j2=s2))
+                                          joueur_actif=actif, score_j1=s1, score_j2=s2,
+                                          difficulte=difficulte))
         assert plateau.plateau_vide(etat["p"]), graine
         fin = affichages[-1]
         assert (fin["score_j1"], fin["score_j2"], classement) == attendu, graine
@@ -208,63 +220,50 @@ def test_sauvegardes_en_cours_de_partie_ne_changent_rien(jeu, tmp_path, mode):
 
 # --- menu et démarrage -------------------------------------------------------
 
-def y_menu(y):
-    return ("ClicGauche", LARGEUR // 2, y)
-
-
-def jouer_menu(monkeypatch, modules_ui, tmp_path, evenements, sauvegarde_reelle=False, charge=None):
+def jouer_menu(monkeypatch, modules_ui, ecran, evenements, sauvegarde_reelle=False, charge=None,
+               message=None):
     """Déroule boucle_menu ; renvoie (appels à boucle_jeu, écrans vus à chaque attente)."""
     game, menu = modules_ui
-    import affichage
-    doubler_fltk(monkeypatch, menu, affichage)
     signature = inspect.signature(game.boucle_jeu)
-    appels, ecrans, ecran = [], [], []
-    for module in (menu, affichage):
-        monkeypatch.setattr(module, "efface_tout", lambda: ecran.clear())
-        monkeypatch.setattr(module, "texte", lambda x, y, t, **k: ecran.append(str(t)))
-    source = iter([*evenements, ("Quitte", 0, 0)])
-
-    def attendre():
-        ecrans.append(list(ecran))
-        return next(source)
-
-    monkeypatch.setattr(menu, "attend_ev", attendre)
+    appels = []
+    ecran.evenements = deque([*evenements, QUITTE])
+    ecran.vues.clear()
     monkeypatch.setattr(menu, "boucle_jeu",
                         lambda *a, **k: appels.append(signature.bind(*a, **k).arguments))
     monkeypatch.setattr(menu, "afficher_page_difficulte", lambda: "facile")
     monkeypatch.setattr(menu, "generer_plateau", lambda d: plateau_en_cours())
-    monkeypatch.setattr(menu, "chemin_sauvegarde",
-                        lambda mode: tmp_path / f"sauvegarde_{mode}.json")
     if not sauvegarde_reelle:
         monkeypatch.setattr(menu, "afficher_page_sauvegardes", lambda: "solo")
         monkeypatch.setattr(menu, "charger_partie", lambda f: charge)
     with pytest.raises(Fin):
-        menu.boucle_menu("Testeur")
-    return appels, ecrans
+        menu.boucle_menu(*("Testeur",) if message is None else ("Testeur", message))
+    return appels, list(ecran.vues)
 
 
-@pytest.mark.parametrize("y, options", [(240, {}), (310, {"multijoueur": True}),
-                                        (380, {"hard_mode": True})])
-def test_menu_transmet_le_pseudo(monkeypatch, modules_ui, tmp_path, y, options):
-    appels, _ = jouer_menu(monkeypatch, modules_ui, tmp_path, [y_menu(y)])
+@pytest.mark.parametrize("bouton, options", [
+    ("Solo", {}), ("Multijoueur", {"multijoueur": True}), ("Hard Mode", {"hard_mode": True})])
+def test_menu_transmet_le_pseudo(monkeypatch, modules_ui, ecran, bouton, options):
+    appels, _ = jouer_menu(monkeypatch, modules_ui, ecran, [clic(bouton)])
     assert len(appels) == 1
     assert appels[0]["pseudo"] == "Testeur"
     assert {k: v for k, v in appels[0].items() if k in options} == options
 
 
-def test_menu_transmet_le_pseudo_au_chargement(monkeypatch, modules_ui, tmp_path):
-    charge = (plateau_en_cours(), ["red"], False, True, 2, 1, 3)
-    appels, _ = jouer_menu(monkeypatch, modules_ui, tmp_path, [y_menu(450)], charge=charge)
+def test_menu_transmet_le_pseudo_au_chargement(monkeypatch, modules_ui, ecran):
+    charge = (plateau_en_cours(), ["red"], False, True, 2, 1, 3, "moyen")
+    appels, _ = jouer_menu(monkeypatch, modules_ui, ecran, [clic("Charger une partie")],
+                           charge=charge)
     assert len(appels) == 1
     assert appels[0]["pseudo"] == "Testeur"
     assert appels[0]["joueur_actif"] == 2 and appels[0]["ratelier"] == ["red"]
+    assert appels[0]["difficulte"] == "moyen"
 
 
-def test_message_different_sauvegarde_absente_ou_illisible(monkeypatch, modules_ui, tmp_path):
+def test_message_different_sauvegarde_absente_ou_illisible(monkeypatch, modules_ui, ecran, tmp_path):
     def ecran_apres_chargement():
         with monkeypatch.context() as m:
             m.setattr(modules_ui[1], "afficher_page_sauvegardes", lambda: "solo")
-            appels, ecrans = jouer_menu(m, modules_ui, tmp_path, [y_menu(450)],
+            appels, ecrans = jouer_menu(m, modules_ui, ecran, [clic("Charger une partie")],
                                         sauvegarde_reelle=True)
         assert appels == []
         return ecrans[0], ecrans[-1]
@@ -289,14 +288,28 @@ def test_import_game_et_menu_sans_saisie():
     assert r.stdout == ""
 
 
-def test_main_demande_le_pseudo_puis_fenetre_puis_menu(monkeypatch, modules_ui):
+def test_main_fenetre_placee_puis_pseudo_profil_et_menu(monkeypatch, modules_ui):
     import fltk
     import sauvegarde
+    menu = modules_ui[1]
     ordre = []
+    canevas = MagicMock()  # main.py place la fenêtre par les objets Tk internes de fltk
+    for objet in (canevas.root, canevas.canvas):
+        objet.winfo_screenwidth.return_value = 1366
+        objet.winfo_screenheight.return_value = 768
+    canevas.canvas.winfo_toplevel.return_value = canevas.root
+    monkeypatch.setitem(fltk.__dict__, "__canevas", canevas)
+    monkeypatch.setattr(fltk, "cree_fenetre", lambda *a, **k: ordre.append(("fenetre", *a)))
+    monkeypatch.setattr(fltk, "attend_fermeture", lambda: None)
+    monkeypatch.setattr(menu, "afficher_page_pseudo",
+                        lambda: ordre.append("saisie") or "Testeur", raising=False)
     monkeypatch.setattr(sauvegarde, "profilplayer",
-                        lambda *a: ordre.append("pseudo") or "Testeur")
-    monkeypatch.setattr(fltk, "cree_fenetre", lambda *a, **k: ordre.append("fenetre"))
-    monkeypatch.setattr(fltk, "attend_fermeture", lambda: ordre.append("attend_fermeture"))
-    monkeypatch.setattr(modules_ui[1], "boucle_menu", lambda *a: ordre.append(("menu", *a)))
+                        lambda pseudo, *a: ordre.append(("profil", pseudo)) or "Bienvenue Testeur !")
+    monkeypatch.setattr(menu, "boucle_menu", lambda *a: ordre.append(("menu", *a)))
     runpy.run_path(str(SRC / "main.py"), run_name="__main__")
-    assert ordre == ["pseudo", "fenetre", ("menu", "Testeur")]
+    assert ordre == [("fenetre", 1100, 660), "saisie", ("profil", "Testeur"),
+                     ("menu", "Testeur", "Bienvenue Testeur !")]
+    # 1366 x 768 : centrée en largeur, (768 - 660) // 8 = 13 en hauteur
+    positions = [a[0] for a, _ in canevas.root.geometry.call_args_list if a]
+    assert positions and positions[-1].endswith("+133+13"), positions
+    canevas.root.title.assert_called_with("PickTok")

@@ -2,7 +2,7 @@ import json
 import os
 from pathlib import Path
 from uuid import uuid4
-from config import COLONNES, COULEURS, FICHIER_JOUEURS, LIGNES, TAILLE_RATELIER
+from config import COLONNES, COULEURS, DIFFICULTES, FICHIER_JOUEURS, LIGNES, TAILLE_RATELIER
 
 
 def lire_json(nom_fichier):
@@ -51,7 +51,7 @@ def mettre_de_cote(nom_fichier):
     Renomme un fichier invalide en .bak (puis .bak2, .bak3...) pour ne pas l'écraser.
 
     :param nom_fichier: nom du fichier invalide
-    :return: ne retourne rien
+    :return: le nom de la copie
     """
     copie = Path(f"{nom_fichier}.bak")
     numero = 1
@@ -59,7 +59,7 @@ def mettre_de_cote(nom_fichier):
         numero += 1
         copie = Path(f"{nom_fichier}.bak{numero}")
     Path(nom_fichier).rename(copie)
-    print(f"Fichier invalide conservé sous le nom {copie.name}")
+    return copie.name
 
 
 def case_valide(case):
@@ -102,7 +102,8 @@ def partie_valide(data):
     )
 
 
-def sauvegarder_partie(nom_fichier, plateau, ratelier, hard_mode, multijoueur, joueur_actif, score_j1, score_j2):
+def sauvegarder_partie(nom_fichier, plateau, ratelier, hard_mode, multijoueur, joueur_actif, score_j1, score_j2,
+                       difficulte=None):
     """
     Cette fonction permet d’ouvrir un fichier en écriture et d’y sauvegarder
     tous les paramètres passés à la fonction.
@@ -116,7 +117,8 @@ def sauvegarder_partie(nom_fichier, plateau, ratelier, hard_mode, multijoueur, j
     :param joueur_actif: joueur actuellement actif
     :param score_j1: score du joueur 1
     :param score_j2: score du joueur 2
-    :return: ne retourne rien
+    :param difficulte: difficulté de la partie, ou None si elle est inconnue
+    :return: le nom de la copie si un fichier invalide a été mis de côté, "" sinon
     """
 
     data = {
@@ -126,13 +128,16 @@ def sauvegarder_partie(nom_fichier, plateau, ratelier, hard_mode, multijoueur, j
         "multijoueur": multijoueur,
         "joueur_actif": joueur_actif,
         "score_j1": score_j1,
-        "score_j2": score_j2
+        "score_j2": score_j2,
+        "difficulte": difficulte
     }
+    copie = ""
 
     if Path(nom_fichier).exists() and charger_partie(nom_fichier) is None:
-        mettre_de_cote(nom_fichier)
+        copie = mettre_de_cote(nom_fichier)
 
     ecrire_json(nom_fichier, data)
+    return copie
 
 
 def charger_partie(nom_fichier):
@@ -140,6 +145,8 @@ def charger_partie(nom_fichier):
     Cette fonction permet d’ouvrir un fichier en lecture à partir de son nom passé en paramètre,
     d’en stocker le contenu dans une variable, puis de retourner toutes les informations qu’il contient.
     La fonction gère les cas suivants : fichier vide, fichier corrompu, fichier non trouvé, données invalides.
+    Une difficulté absente (anciennes sauvegardes) ou inconnue ne rend pas la partie invalide :
+    elle est remplacée par None.
 
     :param nom_fichier: nom du fichier
     :return: toutes les informations présentes dans le fichier, ou None si la partie ne peut pas être chargée
@@ -148,6 +155,10 @@ def charger_partie(nom_fichier):
     if not partie_valide(data):
         return None
 
+    difficulte = data.get("difficulte")
+    if difficulte not in DIFFICULTES:
+        difficulte = None
+
     return (
         data["plateau"],
         data["ratelier"],
@@ -155,7 +166,8 @@ def charger_partie(nom_fichier):
         data["multijoueur"],
         data["joueur_actif"],
         data["score_j1"],
-        data["score_j2"]
+        data["score_j2"],
+        difficulte
     )
 
 
@@ -176,49 +188,34 @@ def lire_joueurs(nom_fichier):
     return None
 
 
-def profilplayer(nom_fichier=FICHIER_JOUEURS):
+def profilplayer(pseudo, nom_fichier=FICHIER_JOUEURS):
     """
-    Demande le pseudo du joueur qui sera stocké dans la variable "pseudo" puis fait plusieurs choses :
-    - Vérifie si le fichier où doivent être stocké les profils des joueurs existe ("player.json"), si oui :
-        - Vérifie si le profil du joueur existe en parcourant la liste "players", si oui :
-            - Change "joueur_existant" en True puis affiche f"Bon retour parmi nous {pseudo} !".
-        - Sinon :
-            - Affiche "Bienvenue {pseudo} !" et ajoute le profil du joueur dans la liste "players" avec les points par défaut c'est-à-dire 0.
-        - Et met à jour tous les changements qu'il y a eu dans le fichier "player.json"
-    - Sinon :
-        - Créer une liste vide "players" pour y ajouter le profil du joueur.
-        - Et par la suite sera créé le fichier "player.json" où sera mis à jour la liste "players" avec les données récentes.
-    Un pseudo vide est redemandé, et un fichier invalide est mis de côté avant d'en créer un nouveau.
-    Si le fichier est inaccessible, un message prévient le joueur et le jeu démarre quand même.
-        """
+    Recherche le profil du joueur dans le fichier des profils ("player.json") :
+    - si le profil existe déjà, le fichier n'est pas modifié ;
+    - sinon, le profil est ajouté à la liste "players" avec 0 point, et la liste est enregistrée.
+    Un fichier invalide est mis de côté avant d'en créer un nouveau.
+    Si le fichier est inaccessible, le message prévient le joueur et le jeu démarre quand même.
 
-    pseudo = ""
-    while not pseudo.strip():
-        pseudo = input("Quel est votre pseudo : ")
-
+    :param pseudo: pseudo du joueur
+    :param nom_fichier: fichier des profils joueurs
+    :return: le message à afficher au joueur
+    """
+    message = ""
     try:
         players = lire_joueurs(nom_fichier)
         if players is None:
-            mettre_de_cote(nom_fichier)
+            message = f"Fichier invalide conservé sous le nom {mettre_de_cote(nom_fichier)}. "
             players = []
-
-        joueur_existant = False
 
         for joueur in players:
             if joueur["pseudo"] == pseudo:
-                joueur_existant = True
+                return message + f"Bon retour parmi nous {pseudo} !"
 
-        if joueur_existant:
-            print(f"Bon retour parmi nous {pseudo} !")
-        else:
-            print(f"Bienvenue {pseudo} !")
-            players.append({"pseudo": pseudo, "pts": 0})
-            ecrire_json(nom_fichier, players)
+        players.append({"pseudo": pseudo, "pts": 0})
+        ecrire_json(nom_fichier, players)
+        return message + f"Bienvenue {pseudo} !"
     except OSError:
-        print("Profils inaccessibles : votre score risque de ne pas être enregistré.")
-
-    return pseudo
-
+        return message + "Profils inaccessibles : votre score risque de ne pas être enregistré."
 
 
 def mettre_a_jour_classement(pseudo, score, nom_fichier=FICHIER_JOUEURS):
@@ -228,16 +225,19 @@ def mettre_a_jour_classement(pseudo, score, nom_fichier=FICHIER_JOUEURS):
     :param pseudo: pseudo du joueur
     :param score: score obtenu à la fin de la partie
     :param nom_fichier: fichier des profils joueurs
-    :return: ne retourne rien
+    :return: "" si tout va bien, sinon un message expliquant que le score n'est pas enregistré
     """
     try:
         players = lire_joueurs(nom_fichier)
         if players is None:
-            return
+            return "Profils illisibles : votre score n'a pas été enregistré."
+        if pseudo not in [joueur["pseudo"] for joueur in players]:
+            return "Profil introuvable : votre score n'a pas été enregistré."
 
         for joueur in players:
             if joueur["pseudo"] == pseudo and joueur["pts"] < score:
                 joueur["pts"] = score
                 ecrire_json(nom_fichier, players)
     except OSError:
-        print("Profils inaccessibles : votre score n'a pas pu être enregistré.")
+        return "Profils inaccessibles : votre score n'a pas pu être enregistré."
+    return ""
