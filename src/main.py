@@ -1,3 +1,4 @@
+import ctypes
 import fltk
 from fltk import *
 from menu import afficher_page_pseudo, boucle_menu
@@ -5,6 +6,13 @@ from sauvegarde import profilplayer
 from config import LARGEUR, HAUTEUR
 
 if __name__ == "__main__":
+    # Sous Windows, on demande un affichage au pixel près : avec un écran réglé à 125 %,
+    # la fenêtre serait sinon agrandie et les mailles deviendraient floues.
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except (AttributeError, OSError):
+        pass  # Linux, macOS ou vieux Windows : rien à régler
+
     cree_fenetre(LARGEUR, HAUTEUR)
 
     # fltk ne permet ni de placer la fenêtre ni de la nommer : on passe par la fenêtre Tk

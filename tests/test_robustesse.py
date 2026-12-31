@@ -244,7 +244,7 @@ def test_classement_inaccessible_affiche_vide(tmp_path, monkeypatch, modules_ui,
 
 def test_difficulte_dernier_parametre_facultatif(modules_ui):
     import affichage
-    for fonction in (modules_ui[0].boucle_jeu, affichage.afficher_plateau,
+    for fonction in (modules_ui[0].boucle_jeu, affichage.dessine_partie,
                      sauvegarde.sauvegarder_partie):
         nom, parametre = list(inspect.signature(fonction).parameters.items())[-1]
         assert (nom, parametre.default) == ("difficulte", None), fonction.__name__
@@ -286,24 +286,33 @@ def test_menu_charge_le_fichier_de_l_emplacement_choisi(monkeypatch, modules_ui,
     assert [a["score_j1"] for a in appels] == [list(MODES).index(mode) + 1]
 
 
-TITRES_DE_FIN = {"Victoire !", "Défaite", "Victoire du Joueur 1", "Victoire du Joueur 2", "Égalité"}
-VIDE, PLEIN = "Plateau vidé.", "Râtelier plein."
+VIDE, PLEIN = "Plateau vidé.", "Aiguille pleine."
 
 
-@pytest.mark.parametrize("etat, titre, sous_titre", [
-    (dict(victoire=True), "Victoire !", VIDE),
-    (dict(game_over=True), "Défaite", PLEIN),
-    (dict(game_over=True, victoire=True), "Victoire !", VIDE),
-    (dict(game_over=True, multijoueur=True, joueur_actif=1, score_j1=9), "Victoire du Joueur 2", PLEIN),
-    (dict(game_over=True, victoire=True, multijoueur=True, joueur_actif=2), "Victoire du Joueur 1", PLEIN),
-    (dict(victoire=True, multijoueur=True, score_j1=2, score_j2=1), "Victoire du Joueur 1", VIDE),
-    (dict(victoire=True, multijoueur=True, score_j1=1, score_j2=2), "Victoire du Joueur 2", VIDE),
-    (dict(victoire=True, multijoueur=True, score_j1=3, score_j2=3), "Égalité", VIDE)])
-def test_panneau_de_fin(ecran, etat, titre, sous_titre):
+def rempli(gagnant, perdant):
+    return f"Joueur {gagnant} gagne. Joueur {perdant} a rempli l'aiguille."
+
+
+def plus_longue(gagnant):
+    return f"Plateau vidé. Joueur {gagnant} a la plus longue écharpe."
+
+
+@pytest.mark.parametrize("etat, bande, sous_titre", [
+    (dict(victoire=True), "victoire", VIDE),
+    (dict(game_over=True), "defaite", PLEIN),
+    (dict(game_over=True, victoire=True), "victoire", VIDE),
+    (dict(game_over=True, multijoueur=True, joueur_actif=1, score_j1=9), "victoire", rempli(2, 1)),
+    (dict(game_over=True, victoire=True, multijoueur=True, joueur_actif=2), "victoire", rempli(1, 2)),
+    (dict(victoire=True, multijoueur=True, score_j1=2, score_j2=1), "victoire", plus_longue(1)),
+    (dict(victoire=True, multijoueur=True, score_j1=1, score_j2=2), "victoire", plus_longue(2)),
+    (dict(victoire=True, multijoueur=True, score_j1=3, score_j2=3), "egalite",
+     "Plateau vidé. Deux écharpes de même longueur.")])
+def test_panneau_de_fin(ecran, etat, bande, sous_titre):
     import affichage
     affichage.afficher_plateau(plateau_en_cours(), [], **etat)
-    assert [t for t in ecran.chaines if t in TITRES_DE_FIN] == [titre]
-    assert sous_titre in ecran.chaines
-    # le panneau remplace la légende et laisse voir le râtelier ; plus de tour à jouer
-    assert "Râtelier" in ecran.chaines
-    assert not {"Capturable", "Non capturable", "À vous de jouer"} & set(ecran.chaines)
+    assert [n for n in ecran.noms if n in ("bande_victoire", "bande_defaite", "bande_egalite")] \
+        == [f"bande_{bande}"]
+    assert [t for t in ecran.chaines if "Plateau" in t or "aiguille" in t.lower()] == [sous_titre]
+    # la bande laisse voir l'aiguille ; plus de tour à jouer
+    assert "aiguille" in ecran.noms and "bande_joueur" not in ecran.noms
+    assert "À vous de jouer" not in ecran.chaines

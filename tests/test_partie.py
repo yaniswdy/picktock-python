@@ -30,7 +30,8 @@ def clic_case(l, c):
 
 def preparer_jeu(monkeypatch, game, ecran, vrai):
     """Vraie boucle_jeu, dessin confié à « vrai » ; renvoie (lancer, affichages, classement)."""
-    signature = inspect.signature(vrai)
+    import affichage
+    signature = inspect.signature(affichage.dessine_partie)  # les paramètres d'afficher_plateau
     affichages, classement = [], []
 
     def afficher(*a, **k):
@@ -65,15 +66,13 @@ def jeu_sans_dessin(monkeypatch, modules_ui, ecran):
     zones que boucle_jeu teste. Le vrai dessin est couvert par les autres tests.
     """
     game = modules_ui[0]
-    vrai = game.afficher_plateau
 
     def boutons_seuls(**arguments):
         ecran.efface_tout()
         for libelle, (x1, y1, x2, y2) in (("Sauvegarder", game.BOUTON_SAUVEGARDER),
                                           ("Menu", game.BOUTON_MENU)):
-            ecran.texte((x1 + x2) // 2, (y1 + y2) // 2, libelle)
+            ecran.noter((x1 + x2) // 2, (y1 + y2) // 2, libelle)
 
-    boutons_seuls.__signature__ = inspect.signature(vrai)  # un mauvais appel échoue toujours
     return preparer_jeu(monkeypatch, game, ecran, boutons_seuls)
 
 
@@ -289,10 +288,14 @@ def test_import_game_et_menu_sans_saisie():
 
 
 def test_main_fenetre_placee_puis_pseudo_profil_et_menu(monkeypatch, modules_ui):
+    import ctypes
     import fltk
     import sauvegarde
     menu = modules_ui[1]
     ordre = []
+    windll = MagicMock()  # ne pas changer le réglage d'affichage du processus de test
+    windll.shcore.SetProcessDpiAwareness.side_effect = lambda n: ordre.append(("dpi", n))
+    monkeypatch.setattr(ctypes, "windll", windll, raising=False)
     canevas = MagicMock()  # main.py place la fenêtre par les objets Tk internes de fltk
     for objet in (canevas.root, canevas.canvas):
         objet.winfo_screenwidth.return_value = 1366
@@ -307,9 +310,15 @@ def test_main_fenetre_placee_puis_pseudo_profil_et_menu(monkeypatch, modules_ui)
                         lambda pseudo, *a: ordre.append(("profil", pseudo)) or "Bienvenue Testeur !")
     monkeypatch.setattr(menu, "boucle_menu", lambda *a: ordre.append(("menu", *a)))
     runpy.run_path(str(SRC / "main.py"), run_name="__main__")
-    assert ordre == [("fenetre", 1100, 660), "saisie", ("profil", "Testeur"),
+    assert ordre == [("dpi", 1), ("fenetre", 1100, 660), "saisie", ("profil", "Testeur"),
                      ("menu", "Testeur", "Bienvenue Testeur !")]
     # 1366 x 768 : centrée en largeur, (768 - 660) // 8 = 13 en hauteur
     positions = [a[0] for a, _ in canevas.root.geometry.call_args_list if a]
     assert positions and positions[-1].endswith("+133+13"), positions
     canevas.root.title.assert_called_with("PickTok")
+
+
+def test_les_joueurs_alternent(jeu):
+    lancer, affichages, _ = jeu
+    lancer(plateau_en_cours(), [clic_case(0, 0), RETOUR, ABANDONNER], multijoueur=True)
+    assert [a["joueur_actif"] for a in affichages] == [1, 2]

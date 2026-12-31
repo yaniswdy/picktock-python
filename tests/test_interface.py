@@ -1,4 +1,4 @@
-"""Difficulté, confirmation de départ, saisie du pseudo et écrans « Nuit »."""
+"""Difficulté, confirmation de départ, saisie du pseudo et écrans « Détricot »."""
 import ast
 import json
 import random
@@ -17,11 +17,9 @@ from test_sauvegarde import CLES, donnees, sauver
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 CONTINUER = clic("Continuer la partie")
-CONFIRMATION = {"Quitter la partie ?",
-                "Les coups joués depuis la dernière sauvegarde seront perdus.",
+CONFIRMATION = {"Quitter ?", "Les coups joués depuis la dernière", "sauvegarde seront perdus.",
                 "Continuer la partie", "Quitter sans sauvegarder"}
-DANGER = "#ff6f61"
-AVERTISSEMENT = "Dernière place : seule une triplette évite la défaite."
+AVERTISSEMENT = "Seule une triplette évite la défaite."
 
 
 def normalise(chaines):
@@ -33,8 +31,8 @@ def normalise(chaines):
 
 def test_fenetre_tient_sur_un_petit_ecran():
     assert (config.LARGEUR, config.HAUTEUR, config.TAILLE_CASE) == (1100, 660, 60)
-    assert (config.OFFSETX, config.OFFSETY, config.DELTA) == (30, 30, 2)
-    assert (config.OFFSETX_RATELIER, config.OFFSETY_RATELIER) == (550, 294)
+    assert (config.OFFSETX, config.OFFSETY) == (30, 30)
+    assert (config.OFFSETX_RATELIER, config.OFFSETY_RATELIER) == (566, 112)
     assert set(config.TEINTES) == set(config.COULEURS)
     assert config.COULEURS == ["red", "blue", "green", "yellow", "orange", "grey", "purple"]
 
@@ -93,9 +91,8 @@ def test_recharger_puis_resauvegarder_conserve_la_difficulte(
 def test_en_tete_mode_et_difficulte(ecran, mode, nom, difficulte):
     import affichage
     affichage.afficher_plateau(plateau_en_cours(), [], **MODES[mode], difficulte=difficulte)
-    attendu = f"{nom} · {difficulte.capitalize()}" if difficulte else nom
-    assert attendu in ecran.chaines
-    assert [t for t in ecran.chaines if "·" in t] == ([attendu] if difficulte else [])
+    attendu = f"{nom}, {difficulte}" if difficulte else nom
+    assert [t for t in ecran.chaines if t.split(",")[0] in NOMS.values()] == [attendu]
     assert ("À vous de jouer" in ecran.chaines) == (mode == "multi")
 
 
@@ -116,7 +113,7 @@ def partie(jeu):
 
 
 def confirmations(ecran):
-    return sum("Quitter la partie ?" in vue for vue in ecran.vues)
+    return sum("Quitter ?" in vue for vue in ecran.vues)
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -138,7 +135,7 @@ def test_apres_capture_on_confirme_et_continuer_rend_la_partie(partie, ecran, mo
         return clic_case(0, 1)  # le plateau est inactif derrière la confirmation
 
     def verifier_reprise(e):
-        assert "Sauvegarder" in e.chaines and "Quitter la partie ?" not in e.chaines
+        assert "Sauvegarder" in e.chaines and "Quitter ?" not in e.chaines
         assert p[0][0] == [0, None] and p[0][1] == [2, "red"] and ratelier == ["red"]
         return clic_case(0, 1)
 
@@ -202,16 +199,8 @@ def test_croix_puis_continuer_reprend_la_partie(partie, ecran):
 
 # --- dernière place et Hard Mode ---------------------------------------------
 
-def plateau_sans_rouge():
-    """Aucune teinte proche du rouge « danger » ailleurs à l'écran."""
-    p = plateau_en_cours()
-    p[0][0], p[0][1] = [2, "blue"], [2, "green"]
-    return p
-
-
-def couleurs_dessinees(ecran):
-    return {v for _, args, options in ecran.formes for v in (*args, *dict(options).values())
-            if isinstance(v, str)}
+def jetons_sur_l_aiguille(ecran):
+    return [nom for nom in ecran.noms if nom.startswith(("pendu_", "glisse_"))]
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -220,21 +209,20 @@ def couleurs_dessinees(ecran):
 def test_avertissement_derniere_place(ecran, mode, n, fini, attendu):
     import affichage
     ratelier = ["blue", "blue", "green", "green", "grey"][:n]
-    affichage.afficher_plateau(plateau_sans_rouge(), ratelier, game_over=fini, **MODES[mode])
-    assert f"{n} sur 5" in ecran.chaines
-    assert (AVERTISSEMENT in normalise(ecran.chaines)) == attendu
-    # dans la case : « Dernière » puis « place », en deux textes
-    assert ("Dernière" in ecran.chaines) == attendu
-    assert ("place" in ecran.chaines) == attendu
-    if not fini:
-        assert (DANGER in couleurs_dessinees(ecran)) == attendu
+    affichage.afficher_plateau(plateau_en_cours(), ratelier, game_over=fini, **MODES[mode])
+    assert len(jetons_sur_l_aiguille(ecran)) == n
+    assert (AVERTISSEMENT in ecran.chaines) == attendu
+    assert ("Dernière place" in ecran.chaines) == attendu
+    assert ("etiquette_derniere-place" in ecran.noms) == attendu
+    # le 5e jeton glisse : c'est lui, et lui seul, qui montre la défaite
+    assert [nom for nom in ecran.noms if nom.startswith("glisse_")] == (["glisse_grey"] if n == 5 else [])
 
 
 def dessin(ecran, ratelier, **options):
     import affichage
     ecran.efface_tout()
     affichage.afficher_plateau(plateau_en_cours(), list(ratelier), **options)
-    return ecran.formes.copy(), ecran.textes.copy()
+    return ecran.etat()
 
 
 @pytest.mark.parametrize("n", [2, 4, 5])
@@ -263,7 +251,7 @@ def test_dix_premiers_et_egalites(modules_ui, ecran, tmp_path):
     # ordre du fichier à égalité ; J07 (0 point) et J03 (1 point) sont 12e et 11e
     assert lignes == ["J01", "J02", "J05", "J10", "J04", "J08", "J00", "J11", "J06", "J09"]
     assert "9 points" in ecran.chaines and "0 points" not in ecran.chaines
-    assert "Les dix meilleurs scores" in ecran.chaines
+    assert "Classement" in ecran.chaines
 
 
 def test_pseudo_trop_long_raccourci(modules_ui, ecran, tmp_path):
@@ -335,10 +323,21 @@ def test_trois_pages_de_regles(modules_ui, ecran):
              for vue in ecran.vues]
     assert pages == ["1", "2", "3", "2", "1"]
     regles = normalise(t for vue in ecran.vues[:3] for t in vue)
-    for notion in ("symbole", "triplette", "20 cases noires", "26 cases noires", "Sauvegarder"):
+    for notion in ("symbole", "triplette", "20 cases sans jeton", "26 cases sans jeton", "Sauvegarder"):
         assert notion in regles, notion
     assert not any("Suivant" in t for t in ecran.vues[2])
     assert not any("Précédent" in t for t in ecran.vues[0])
+
+
+def test_double_clic_ne_saute_pas_de_page_de_regles(modules_ui, ecran):
+    """Clics toutes les 0,25 s : le 1er après un changement de page est ignoré, sauf « Retour »."""
+    ecran.reflexion = 0.25
+    suivant, precedent = clic("Suivant"), clic("Précédent")
+    ecran.evenements = deque(4*[suivant] + 4*[precedent] + [clic("Retour")])
+    modules_ui[1].afficher_page_regles()
+    assert not ecran.evenements
+    pages = [n for vue in ecran.vues for n in (1, 2, 3) if f"Page {n} sur 3" in vue]
+    assert pages == [1, 1, 2, 2, 3, 3, 2, 2, 1]
 
 
 def test_menu_libelles_et_decor_sans_hasard_global(modules_ui, ecran):
@@ -346,13 +345,13 @@ def test_menu_libelles_et_decor_sans_hasard_global(modules_ui, ecran):
     random.seed(12)
     etat = random.getstate()
     menu.afficher_menu()
-    premier = (ecran.formes.copy(), ecran.textes.copy())
+    premier = ecran.etat()
     assert {"Solo", "Multijoueur", "Hard Mode", "Charger une partie", "Règles du jeu",
             "Classement", "Quitter"} <= set(ecran.chaines)
     menu.afficher_menu()
     assert random.getstate() == etat
-    assert (ecran.formes, ecran.textes) == premier, "décor différent d'un affichage à l'autre"
-    assert all(0 <= x <= LARGEUR and 0 <= y <= HAUTEUR for x, y, _, _ in ecran.textes)
+    assert ecran.etat() == premier, "décor différent d'un affichage à l'autre"
+    assert all(0 <= x <= LARGEUR and 0 <= y <= HAUTEUR for x, y, _, _ in ecran.textes + ecran.images)
 
 
 def test_message_de_profil_au_premier_menu_seulement(monkeypatch, modules_ui, ecran):
@@ -364,18 +363,18 @@ def test_message_de_profil_au_premier_menu_seulement(monkeypatch, modules_ui, ec
 
 
 @pytest.mark.parametrize("ratelier, fin", [
-    (["blue", "green", "yellow", "orange"], "Défaite"), ([], "Victoire !")])
+    (["blue", "green", "yellow", "orange"], "bande_defaite"), ([], "bande_victoire")])
 def test_echec_du_classement_affiche_a_la_fin(monkeypatch, modules_ui, ecran, ratelier, fin):
     game = modules_ui[0]
     message = "Profils inaccessibles : votre score n'a pas pu être enregistré."
     monkeypatch.setattr(game, "mettre_a_jour_classement", lambda *a: message)
     p = [[[1, None] for _ in range(COLONNES)] for _ in range(LIGNES)]
     p[0][0] = [2, "red"]
-    if fin == "Défaite":
+    if fin == "bande_defaite":
         p[0][1] = [2, "red"]
 
     def verifier(e):
-        assert fin in e.chaines
+        assert fin in e.noms
         assert message in normalise(e.chaines)
         return RETOUR(e)
 
@@ -428,6 +427,10 @@ def coins(zone):
     return [(x1, y1), (x2, y1), (x1, y2), (x2, y2)]
 
 
+def recouvre(a, b):
+    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+
+
 def autour(zone):
     """Un pixel dehors, sur chacun des quatre côtés."""
     x1, y1, x2, y2 = zone
@@ -458,9 +461,11 @@ def test_boutons_de_difficulte_hors_du_menu_et_du_plateau(modules_ui, ecran, zon
     menu = modules_ui[1]
     ecran.evenements = deque([clic("Retour")])
     menu.afficher_page_difficulte()
-    droite = max(OFFSETX + COLONNES * TAILLE_CASE, *(zone[2] for zone in menu.BOUTONS_MENU.values()))
+    plateau = (OFFSETX, OFFSETY, OFFSETX + COLONNES * TAILLE_CASE, OFFSETY + LIGNES * TAILLE_CASE)
     for libelle in ("Facile", "Moyen", "Difficile"):
-        assert zones[libelle][0] > droite
+        for origine in ("Solo", "Multijoueur", "Hard Mode"):
+            assert not recouvre(zones[libelle], menu.BOUTONS_MENU[origine]), (libelle, origine)
+        assert not recouvre(zones[libelle], plateau), libelle
 
 
 PAGES = {
@@ -510,7 +515,7 @@ NOMS = {"solo": "Solo", "multi": "Multijoueur", "hard": "Hard Mode"}
 def test_nouvelle_partie_sauvegardee_puis_rechargee(modules_ui, ecran, tmp_path, mode, difficulte):
     """Vraies pages du menu, vrai plateau, vraie boucle_jeu."""
     random.seed(7)
-    nom, en_tete = NOMS[mode], f"{NOMS[mode]} · {difficulte.capitalize()}"
+    nom, en_tete = NOMS[mode], f"{NOMS[mode]}, {difficulte}"
     fichier = tmp_path / f"sauvegarde_{mode}.json"
     ecrits = []
 
@@ -538,7 +543,7 @@ def test_sauvegarde_du_depot_rechargee_par_le_menu(modules_ui, ecran, tmp_path, 
                               RETOUR, QUITTE])
     with pytest.raises(Fin):
         modules_ui[1].boucle_menu("Testeur")
-    assert NOMS[mode] in ecran.vues[2] and not any("·" in t for t in ecran.vues[2])
+    assert NOMS[mode] in ecran.vues[2] and not any(t.startswith(NOMS[mode] + ",") for t in ecran.vues[2])
     assert json.loads(fichier.read_text()) == {**donnees(mode), "difficulte": None}
 
 
@@ -550,8 +555,9 @@ def test_ancien_profil_au_pseudo_tres_long(modules_ui, ecran, tmp_path):
     message = sauvegarde.profilplayer(long, fichier)
     assert message == f"Bon retour parmi nous {long} !" and fichier.read_bytes() == avant
     modules_ui[1].afficher_menu(message)
-    affiches = [t for t in ecran.chaines if t.startswith("Bon retour")]
-    assert len(affiches) == 1 and affiches[0].endswith("…") and len(affiches[0]) < 130
+    affiches = [t for x, y, t, _ in ecran.textes if x == 60 and y >= 584]
+    assert affiches[0].startswith("Bon retour") and len(affiches) <= 3
+    assert any(t.endswith("…") for t in affiches) and len(" ".join(affiches)) < 130
 
 
 def test_score_signale_si_le_profil_a_disparu(tmp_path):
@@ -564,16 +570,9 @@ def test_score_signale_si_le_profil_a_disparu(tmp_path):
     assert mettre_a_jour_classement("Bob", 0, fichier) == ""
 
 
-def test_boutons_de_chargement_hors_du_plateau(monkeypatch, modules_ui):
+def test_boutons_de_chargement_hors_du_plateau(modules_ui, ecran):
     """Un double-clic ne doit pas capturer un jeton de la partie qui vient d'être chargée."""
-    import config
-    menu = modules_ui[1]
-    zones = {}
-    monkeypatch.setattr(menu, "nouvelle_page", lambda *a: None)
-    monkeypatch.setattr(menu, "ecrire", lambda *a, **k: None)
-    monkeypatch.setattr(menu, "mise_a_jour", lambda: None)
-    monkeypatch.setattr(menu, "bouton", lambda zone, libelle: zones.update({libelle: zone}))
-    monkeypatch.setattr(menu, "attendre_bouton", lambda boutons: "Solo")
-    menu.afficher_page_sauvegardes()
+    ecran.evenements = deque([clic("Retour")])
+    modules_ui[1].afficher_page_sauvegardes()
     for mode in ("Solo", "Multijoueur", "Hard Mode"):
-        assert zones[mode][0] > config.OFFSETX + config.COLONNES * config.TAILLE_CASE
+        assert ecran.boutons[mode][0] > OFFSETX + COLONNES * TAILLE_CASE

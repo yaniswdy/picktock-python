@@ -1,6 +1,7 @@
 from fltk import *
 from affichage import (BOUTON_MENU, BOUTON_SAUVEGARDER, afficher_plateau, bouton, dans, ecrire,
                        nouvelle_page)
+from animation import animer_coup, attendre
 from plateau import voisins, plateau_vide
 from ratelier import verifier_ratelier
 from sauvegarde import sauvegarder_partie, mettre_a_jour_classement
@@ -34,16 +35,15 @@ def confirmer_depart():
 
     :return: True s'il quitte la partie, False s'il la continue
     """
-    # « Continuer » n'est pas au-dessus du plateau : le 2e clic d'un double-clic
-    # capturerait un jeton au retour dans la partie.
+    # Double-clic : « Continuer » n'est pas au-dessus du plateau, le 2e clic capturerait un jeton ;
+    # « Quitter sans sauvegarder » est au-dessus des boutons du menu, le 2e clic n'en choisit aucun.
     boutons = {
-        "Quitter sans sauvegarder": (285, 350, 540, 400),
-        "Continuer la partie": (560, 350, 815, 400)
+        "Quitter sans sauvegarder": (120, 270, 540, 330),
+        "Continuer la partie": (580, 270, 980, 330)
     }
-    nouvelle_page()
-    ecrire(LARGEUR//2, 220, "Quitter la partie ?", 34, ancrage="center", police=POLICE_TITRE)
-    ecrire(LARGEUR//2, 280, "Les coups joués depuis la dernière sauvegarde seront perdus.", 18,
-           TEXTE_SECONDAIRE, ancrage="center")
+    nouvelle_page("Quitter ?")
+    ecrire(LARGEUR//2, 164, "Les coups joués depuis la dernière", 3, ancrage="n")
+    ecrire(LARGEUR//2, 200, "sauvegarde seront perdus.", 3, ancrage="n")
     for libelle, zone in boutons.items():
         bouton(zone, libelle, principal=(libelle == "Continuer la partie"))
     mise_a_jour()
@@ -87,6 +87,7 @@ def boucle_jeu(plateau, hard_mode=False, multijoueur=False,
     victoire = plateau_vide(plateau)
 
     a_sauvegarder = False   # True si des coups seraient perdus en quittant la partie
+    copie = ""              # ancienne sauvegarde illisible, mise de côté sous ce nom
     message_score = ""      # problème d'enregistrement du score, affiché à la fin
 
     def afficher():
@@ -129,17 +130,19 @@ def boucle_jeu(plateau, hard_mode=False, multijoueur=False,
                     score_j1,
                     score_j2,
                     difficulte
-                )
+                ) or copie
                 message = "Partie sauvegardée"
-                if copie:
-                    message += f"\nAncien fichier conservé : {copie}"
                 a_sauvegarder = False
             except OSError:
                 message = "Sauvegarde impossible"
+            # Rappelé à chaque sauvegarde : un double-clic en fait deux, la seconde le cacherait
+            if copie:
+                message += f"\nAncien fichier conservé : {copie}"
 
-            # Afficher le message pendant 1 seconde
-            ecrire(BOUTON_MENU[2], 80, message, 15, ancrage="ne", tag="message")
-            attente(1)
+            # Afficher le message pendant 1 seconde, ou jusqu'au prochain clic
+            for i, ligne_texte in enumerate(message.split("\n")):
+                ecrire(BOUTON_MENU[2], 80 + i*17, ligne_texte, ancrage="ne", tag="message")
+            attendre(1)
             efface("message")
 
         elif not game_over:
@@ -149,6 +152,9 @@ def boucle_jeu(plateau, hard_mode=False, multijoueur=False,
                 etat, couleur = plateau[lig][col]
 
                 if etat == 2:
+                    # Ce que l'animation doit encore montrer : la situation avant le coup
+                    avant = (ratelier[:], joueur_actif, score_j1, score_j2)
+
                     plateau[lig][col] = [0, None]
                     ratelier.append(couleur)
                     a_sauvegarder = True
@@ -175,4 +181,7 @@ def boucle_jeu(plateau, hard_mode=False, multijoueur=False,
                     elif multijoueur:
                         joueur_actif = 1 if joueur_actif == 2 else 2
 
+                    # Le coup est entièrement joué : l'animation ne fait que dessiner
+                    animer_coup(plateau, lig, col, couleur, gained, *avant,
+                                hard_mode, multijoueur, difficulte)
                     afficher()
