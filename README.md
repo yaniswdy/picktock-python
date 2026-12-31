@@ -1,10 +1,12 @@
 # PickTok
 
-**Un jeu de réflexion en Python : videz le plateau en formant des triplettes, sans jamais remplir le râtelier.**
+**Un jeu de réflexion en Python : videz le plateau en formant des triplettes, sans jamais remplir l'aiguille.**
+
+Tout est en laine : un jeton capturé se défait, son fil se retricote sur l'aiguille, et chaque point ajoute une raie à votre écharpe.
 
 ![Partie complète, du menu à la victoire](docs/captures/partie.gif)
 
-3 modes de jeu · 3 niveaux de difficulté · plateaux toujours solubles · 271 tests automatisés · aucune dépendance à installer
+3 modes de jeu · 3 niveaux de difficulté · plateaux toujours solubles · 362 tests automatisés · aucune dépendance à installer
 
 > Projet universitaire développé en L1 à l'Université Gustave Eiffel, puis amélioré, testé et modernisé.
 
@@ -28,23 +30,23 @@ python src/main.py
 
 Sous Linux, la commande peut être `python3`. Les profils et les sauvegardes sont créés dans le dossier `src/`. Au lancement, un message peut signaler l'absence de Pillow : il est sans conséquence, le jeu ne l'utilise pas.
 
-**Écran** : la fenêtre a une taille fixe et tient sur un écran 1366 × 768 affiché à 100 %. Si Windows agrandit l'affichage (125 % sur cet écran, ou 150 % en 1920 × 1080), le bas de la fenêtre dépasse. Réduisez alors la valeur dans *Paramètres > Système > Affichage > Mise à l'échelle*.
+**Écran** : la fenêtre a une taille fixe de 1100 × 660 pixels, prévue pour tenir sur un écran 1366 × 768. Elle n'est pas agrandie par la mise à l'échelle de Windows (125 %, 150 %) : le dessin reste net, mais paraît plus petit sur un écran très fin.
 
 ## Règles du jeu
 
-1. Cliquez sur un jeton **capturable** (grand, plein, cerclé de blanc) : il rejoint le râtelier et rend ses voisins capturables. Au départ, seule la première ligne l'est.
-2. Trois jetons de la même couleur forment une **triplette** : elle disparaît et rapporte 1 point, ou 2 si le troisième jeton occupe la cinquième place.
-3. Plateau vidé : **victoire**. Cinq jetons dans le râtelier : **défaite**.
+1. Cliquez sur un jeton **capturable** (en couleur, bordé de crochet, avec un brin qui dépasse) : il rejoint l'aiguille et rend ses voisins capturables. Au départ, seule la première ligne l'est.
+2. Trois jetons de la même couleur forment une **triplette** : elle se défait et rapporte 1 point, ou 2 si le troisième jeton occupe la cinquième place.
+3. Plateau vidé : **victoire**. Cinq jetons sur l'aiguille : **défaite**.
 
 | Mode | Particularité |
 |---|---|
-| Solo | Un joueur, râtelier entièrement visible |
-| Multijoueur | Deux joueurs, chacun son tour, sur le même plateau. Celui qui remplit le râtelier perd ; si le plateau est vidé, le plus grand score gagne |
-| Hard Mode | Un joueur, seul le dernier jeton capturé est visible dans le râtelier |
+| Solo | Un joueur, aiguille entièrement visible |
+| Multijoueur | Deux joueurs, chacun son tour, sur le même plateau. Celui qui remplit l'aiguille perd ; si le plateau est vidé, le plus grand score gagne |
+| Hard Mode | Un joueur, seul le dernier jeton capturé est à l'endroit, les autres montrent l'envers du tricot |
 
 Le classement garde le meilleur score de chaque joueur, en Solo et en Hard Mode.
 
-| Difficulté | Cases noires | Couleurs |
+| Difficulté | Cases sans jeton | Couleurs |
 |---|---|---|
 | Facile | 20 | 5 |
 | Moyen | 23 | 6 |
@@ -56,8 +58,8 @@ Le classement garde le meilleur score de chaque joueur, en Solo et en Hard Mode.
 
 Un plateau tiré au hasard peut être impossible à terminer. Chaque tirage passe donc deux contrôles ([plateau.py](src/plateau.py)) :
 
-1. **Parcours en largeur (BFS)** : en partant de la première ligne, toutes les cases jouables doivent être atteignables. Sinon, des cases noires isolent une zone et le tirage est refusé.
-2. **Recherche en profondeur (DFS)** : le programme joue des captures avec les vraies règles et revient en arrière quand le râtelier se remplit, jusqu'à trouver un ordre qui vide le plateau.
+1. **Parcours en largeur (BFS)** : en partant de la première ligne, toutes les cases jouables doivent être atteignables. Sinon, des cases sans jeton isolent une zone et le tirage est refusé.
+2. **Recherche en profondeur (DFS)** : le programme joue des captures avec les vraies règles et revient en arrière quand le râtelier (le nom de l'aiguille dans le code) se remplit, jusqu'à trouver un ordre qui vide le plateau.
 
 Deux idées gardent la recherche rapide :
 
@@ -76,7 +78,20 @@ Une solution existe toujours au départ, mais le joueur peut se bloquer lui-mêm
 
 ### Une interface lisible sans les couleurs
 
-Chaque couleur a son symbole, et un jeton capturable se distingue par sa taille et son contour. Le jeu reste donc jouable pour une personne daltonienne.
+Chaque couleur a son symbole, et un jeton capturable se distingue par sa matière, sa bordure et le brin qui dépasse. Le jeu reste donc jouable pour une personne daltonienne.
+
+### Des animations qui ne font jamais attendre
+
+Le coup est entièrement joué avant d'être animé : plateau, points et classement sont déjà à jour. L'animation ([animation.py](src/animation.py)) ne fait que dessiner, et s'arrête dès qu'un nouveau clic attend.
+
+### Des images fabriquées par du code
+
+Les mailles, les symboles et l'alphabet sont dessinés par [un script](outils/generer_images.py). Les images sont fournies avec le jeu : Pillow ne sert qu'à les refaire.
+
+```bash
+python -m pip install pillow
+python outils/generer_images.py
+```
 
 ## Tests
 
@@ -85,7 +100,7 @@ python -m pip install pytest
 python -m pytest
 ```
 
-Les tests couvrent les règles, les trois modes, la génération des plateaux, les sauvegardes abîmées ou inaccessibles et l'interface (clics, saisie et textes affichés, avec un écran simulé). Ils rejouent notamment 150 solutions trouvées par le DFS dans la vraie boucle de jeu, pour chacun des modes.
+Les tests couvrent les règles, les trois modes, la génération des plateaux, les sauvegardes abîmées ou inaccessibles et l'interface (clics, saisie, textes, images et animations, avec un écran simulé). Ils rejouent notamment 150 solutions trouvées par le DFS dans la vraie boucle de jeu, pour chacun des modes.
 
 ## Structure
 
@@ -97,10 +112,14 @@ src/
 ├── plateau.py      Génération des plateaux (BFS et DFS)
 ├── ratelier.py     Triplettes et points
 ├── affichage.py    Dessin des écrans et des jetons
+├── animation.py    Laine qui se défait et se retricote
+├── alphabet.py     Lettres dessinées point par point
 ├── sauvegarde.py   Parties et profils au format JSON
 ├── utils.py        Conversion d'un clic en case
 ├── config.py       Dimensions, couleurs et chemins
-└── fltk.py         Bibliothèque graphique EiffelTk
+├── fltk.py         Bibliothèque graphique EiffelTk
+└── images/         Images du jeu
+outils/             Fabrication des images (Pillow)
 tests/              Tests pytest
 ```
 

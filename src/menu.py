@@ -1,6 +1,7 @@
+from time import perf_counter
 from fltk import *
-from affichage import (bouton, dans, dessine_pion, dessine_titre, disque, ecrire, nouvelle_page,
-                       panneau, raccourcir, symbole)
+from affichage import (afficher_image, bouton, dans, dessine_echarpe, ecrire, ecrire_lignes,
+                       intertitre, mesurer, nouvelle_page, raccourcir)
 from plateau import generer_plateau
 from game import attendre_bouton, boucle_jeu
 from sauvegarde import charger_partie, lire_joueurs
@@ -8,75 +9,68 @@ from config import *
 
 # Boutons du menu : {libellé: zone (x1, y1, x2, y2)}
 BOUTONS_MENU = {
-    "Solo": (80, 256, 400, 298),
-    "Multijoueur": (80, 306, 400, 348),
-    "Hard Mode": (80, 356, 400, 398),
-    "Charger une partie": (80, 420, 400, 462),
-    "Règles du jeu": (80, 470, 400, 512),
-    "Classement": (80, 520, 400, 562),
-    "Quitter": (80, 570, 400, 612)
+    "Solo": (60, 338, 410, 398),
+    "Multijoueur": (60, 416, 410, 476),
+    "Hard Mode": (60, 494, 410, 554),
+    "Charger une partie": (580, 408, 920, 450),
+    "Règles du jeu": (580, 460, 920, 502),
+    "Classement": (580, 512, 920, 554),
+    "Quitter": (580, 564, 920, 606)
 }
-BOUTON_RETOUR = (30, 30, 150, 72)
+BOUTON_RETOUR = (26, 32, 162, 76)
 
-# Décor du menu, toujours le même : le tirer au hasard changerait les plateaux
-# obtenus avec une graine fixée. Une lettre par jeton (majuscule : capturable),
-# un point pour une case noire.
-DECOR = [
-    ".bJpoVv",
-    "bppp.vr",
-    "j.ggpbr",
-    "rjJJJj.",
-    "gbgpj.b",
-    "pg.ogjg",
-    "jbbjjo.",
-    "gog.gjp"
-]
-LETTRES = {"r": "red", "b": "blue", "v": "green", "j": "yellow",
-           "o": "orange", "g": "grey", "p": "purple"}
+# Durée maximale d'un double-clic, en secondes
+DOUBLE_CLIC = 0.4
 
-# Règles du jeu : une liste par page, qui contient des couples (titre, lignes)
+SYMBOLES = ["Triangle", "Carré", "Losange", "Étoile", "Croix", "Barres", "Hexagone"]
+
+# Règles du jeu : une liste par page, qui contient des triplets (intertitre, sa position,
+# lignes de texte). Chaque ligne a sa position (x, y), car elle entoure une illustration.
 REGLES = [
     [
-        ("Principe du jeu", [
-            "Plateau de 10 × 8 cases avec des cases noires et des jetons de couleur.",
-            "Le but : vider le plateau en capturant tous les jetons."]),
-        ("Les jetons", [
-            "Grand jeton plein, cerclé de blanc : il est capturable.",
-            "Petit anneau creux : il n'est pas encore capturable.",
-            "Au départ, seuls les jetons de la première ligne sont capturables.",
-            "Capturer un jeton rend capturables ses voisins (haut, bas, gauche, droite)."]),
-        ("Les couleurs", [
-            "Chaque couleur a son symbole, le même sur le plateau et dans le râtelier."])
+        ("Tirez sur le bon fil", (60, 146), [
+            (142, 210, "En couleur, un brin qui dépasse :"),
+            (142, 234, "le jeton est capturable. Cliquez dessus."),
+            (142, 290, "Simple contour brodé :"),
+            (142, 314, "le jeton est encore retenu."),
+            (60, 362, "Au départ, seule la première ligne est libre.")]),
+        ("Libérez les voisins", (620, 146), [
+            (620, 382, "Un jeton capturé libère ses voisins"),
+            (620, 406, "du haut, du bas, de gauche et de droite.")]),
+        ("Sept laines, sept symboles", (60, 446), [])
     ],
     [
-        ("Râtelier et points", [
-            "Chaque jeton capturé est placé dans le râtelier (5 places).",
-            "3 jetons de même couleur forment une triplette : ils disparaissent.",
-            "Une triplette rapporte 1 point.",
-            "Bonus : 2 points si le 3e jeton de la triplette arrive en 5e place."]),
-        ("Fin de partie", [
-            "Plateau vidé : victoire.",
-            "Râtelier plein (5 jetons) : défaite."]),
-        ("Difficultés", [
-            "Facile : 20 cases noires, 5 couleurs",
-            "Moyen : 23 cases noires, 6 couleurs",
-            "Difficile : 26 cases noires, 7 couleurs"])
+        ("Trois pareils : 1 point", (60, 146), [
+            (60, 316, "Trois jetons de même couleur se défont."),
+            (60, 340, "Leur laine tricote une raie de votre écharpe.")]),
+        ("Le bonus : 2 points", (590, 146), [
+            (590, 316, "Le troisième jeton arrive à la 5e place :"),
+            (590, 340, "la triplette tricote deux raies.")]),
+        ("Fin de partie", (60, 396), [
+            (60, 440, "Plateau vidé : victoire."),
+            (60, 466, "Aiguille pleine, 5 jetons : défaite.")]),
+        ("Difficultés", (590, 396), [
+            (590, 440, "Facile"), (700, 440, "20 cases sans jeton, 5 couleurs"),
+            (590, 466, "Moyen"), (700, 466, "23 cases sans jeton, 6 couleurs"),
+            (590, 492, "Difficile"), (700, 492, "26 cases sans jeton, 7 couleurs")])
     ],
     [
-        ("Mode Solo", [
-            "Capturez les jetons jusqu'à vider le plateau.",
-            "Votre meilleur score est enregistré dans le classement."]),
-        ("Mode Multijoueur", [
-            "Deux joueurs jouent chacun leur tour sur le même plateau.",
-            "Une triplette rapporte les points au joueur qui l'a formée.",
-            "Le joueur qui remplit le râtelier perd la partie.",
-            "Plateau vidé : le joueur avec le plus de points gagne (ou égalité)."]),
-        ("Hard Mode", [
-            "Mêmes règles qu'en solo, mais seul le dernier jeton capturé est visible",
-            "dans le râtelier. À vous de retenir les couleurs déjà placées !"]),
-        ("Sauvegarde et classement", [
-            "« Sauvegarder » enregistre la partie en cours (un emplacement par mode).",
-            "« Classement » affiche les dix meilleurs scores des parties à un joueur."])
+        ("Solo", (60, 146), [
+            (60, 188, "Videz le plateau. Votre meilleur"),
+            (60, 212, "score entre au classement.")]),
+        ("Multijoueur", (590, 146), [
+            (590, 188, "Chacun son tour, même plateau et même aiguille."),
+            (590, 212, "Plateau vidé : la plus longue écharpe gagne."),
+            (590, 236, "Celui qui remplit l'aiguille perd.")]),
+        ("Hard Mode", (60, 356), [
+            (60, 398, "Seul le dernier jeton reste à l'endroit."),
+            (60, 422, "Retenez les couleurs des autres !")]),
+        ("Sauvegarde", (590, 356), [
+            (590, 398, "« Sauvegarder » garde une partie par mode."),
+            (590, 422, "« Charger une partie » la reprend.")]),
+        ("Classement", (590, 470), [
+            (590, 512, "Les dix meilleurs scores des parties"),
+            (590, 536, "à un joueur.")])
     ]
 ]
 
@@ -88,21 +82,19 @@ def afficher_page_pseudo():
 
     :return: le pseudo, exactement comme il a été saisi
     """
-    jouer = (370, 432, 730, 480)
+    # Entre les deux colonnes de boutons du menu : le 2e clic d'un double-clic n'y choisit rien.
+    jouer = (415, 510, 575, 566)
     pseudo = ""
     message = ""
 
     while True:
-        nouvelle_page()
-        dessine_titre(323, 130, 100)
-        ecrire(370, 316, "Votre pseudo", 17, TEXTE_SECONDAIRE)
-        panneau(370, 346, 730, 398)
-        visible = raccourcir(pseudo, 316, 20, garder_fin=True)
-        ecrire(390, 372, visible, 20, ancrage="w")
-        curseur = 392 + taille_texte(visible, POLICE, -20)[0]
-        ligne(curseur, 360, curseur, 384, ACCENT, 2)
+        nouvelle_page("Pseudo")
+        intertitre(380, 346, "Votre pseudo")
+        visible = raccourcir(pseudo, 415, 3, garder_fin=True)
+        ecrire(279, 426, visible, 3)
+        ecrire(282 + mesurer(visible, 3), 426, "_", 3)  # curseur
         bouton(jouer, "Jouer", principal=True)
-        ecrire(LARGEUR//2, 510, message, 17, DANGER, ancrage="center")
+        ecrire(495, 592, message, 3, ancrage="n")
         mise_a_jour()
 
         ev = attend_ev()
@@ -133,23 +125,13 @@ def afficher_menu(message=""):
     """
     Sert a afficher le menu du jeu a l'écran et ne renvoie rien
 
-    :param message: ligne d'information affichée sous les boutons (vide par défaut)
+    :param message: information affichée sous les boutons, sur trois lignes au plus
+                    (vide par défaut)
     """
-    nouvelle_page()
-    dessine_titre(80, 90, 80)
-    ecrire(80, 200, "Videz le plateau. Ne remplissez jamais le râtelier.", 16, TEXTE_SECONDAIRE)
-
+    nouvelle_page("PickTok")
     for libelle, zone in BOUTONS_MENU.items():
         bouton(zone, libelle, principal=(libelle == "Solo"))
-    ecrire(80, 638, raccourcir(message, LARGEUR - 160, 15), 15, ancrage="w")
-
-    for i, rangee in enumerate(DECOR):
-        for j, lettre in enumerate(rangee):
-            if lettre != ".":
-                x, y = 560 + j*74, 70 + i*74
-                panneau(x - 31, y - 31, x + 31, y + 31)
-                dessine_pion(x, y, LETTRES[lettre.lower()], plein=lettre.isupper())
-
+    ecrire_lignes(60, 584, message, 390, 3)
     mise_a_jour()
 
 
@@ -169,13 +151,14 @@ def afficher_page_sauvegardes():
     # Boutons à droite du plateau : le 2e clic d'un double-clic capturerait un jeton
     # de la partie chargée.
     boutons = {
-        "Solo": (560, 220, 880, 276),
-        "Multijoueur": (560, 296, 880, 352),
-        "Hard Mode": (560, 372, 880, 428),
+        "Solo": (560, 190, 940, 246),
+        "Multijoueur": (560, 264, 940, 320),
+        "Hard Mode": (560, 338, 940, 394),
         "Retour": BOUTON_RETOUR
     }
-    nouvelle_page("Charger une partie")
-    ecrire(190, 324, "Une partie sauvegardée par mode de jeu.", 17, TEXTE_SECONDAIRE, ancrage="w")
+    nouvelle_page("Charger")
+    intertitre(80, 206, "Une partie gardée")
+    intertitre(80, 250, "par mode de jeu.")
     for libelle, zone in boutons.items():
         bouton(zone, libelle)
     mise_a_jour()
@@ -191,7 +174,7 @@ def afficher_classement_solo():
         - en fonction des points,
         - et dans l'ordre décroissant.
     Puis on utilise une boucle "for" pour afficher les dix premiers.
-    La couleur et la taille du texte change en fonction de la position du joueur dans le classement.
+    Chaque joueur a son écharpe, une raie par point ; celles du podium ont leur propre laine.
     """
     try:
         players = lire_joueurs(FICHIER_JOUEURS) or []
@@ -200,24 +183,25 @@ def afficher_classement_solo():
 
     joueurs_trier = sorted(players, key=lambda x: x["pts"], reverse=True)
 
-    nouvelle_page("Les dix meilleurs scores")
+    nouvelle_page("Classement")
     if not joueurs_trier:
-        ecrire(LARGEUR//2, 300, "Aucun score pour le moment.", 19, TEXTE_SECONDAIRE,
-               ancrage="center")
+        ecrire(LARGEUR//2, 300, "Aucun score pour le moment.", 3, ancrage="n")
 
     #Podium de couleur
-    podium = [TEINTES["yellow"], TEINTES["grey"], TEINTES["orange"]]
+    podium = ["yellow", "grey", "orange"]
 
     for i, joueur in enumerate(joueurs_trier[:10]):
-        y = 104 + i*53
-        milieu = y + 23
+        y = 146 + i*50
+        ecrire(100, y + 4, i + 1, 3, ancrage="ne")
+        # split() : un fichier modifié peut contenir des retours à la ligne ou des tabulations
+        pseudo = " ".join(joueur["pseudo"].split())
+        ecrire(130, y + 4, raccourcir(pseudo, 250, 3), 3)
+        # 40 raies tiennent entre le pseudo et les points ; un fichier modifié peut contenir
+        # un score négatif : range() ne dessine alors aucune raie
+        dessine_echarpe(400, y, min(joueur["pts"], 40), 7, podium[i] if i < 3 else "framboise")
         points = f"{joueur['pts']} point" + ("s" if joueur["pts"] > 1 else "")
-        panneau(250, y, 850, y + 46)
-        ecrire(290, milieu, i + 1, 24 if i < 3 else 19, podium[i] if i < 3 else TEXTE_SECONDAIRE,
-               ancrage="center", police=POLICE_TITRE)
-        ecrire(330, milieu, raccourcir(joueur["pseudo"], 340, 19), 19, ancrage="w")
-        ecrire(826, milieu, points, 19, podium[i] if i < 3 else TEXTE,
-               ancrage="e", police=POLICE_TITRE)
+        taille = 3 if mesurer(points, 3) <= 200 else 2
+        ecrire(1040, y + 4, raccourcir(points, 200, taille), taille, ancrage="ne")
 
     bouton(BOUTON_RETOUR, "Retour")
     mise_a_jour()
@@ -294,39 +278,6 @@ def boucle_menu(pseudo, message=""):
             exit()
 
 
-def dessiner_exemples(page):
-    """
-    Dessine les jetons qui illustrent une page des règles.
-
-    :param page: numéro de la page, de 1 à 3 (la page 3 n'a pas d'exemple)
-    """
-    if page == 1:
-        dessine_pion(860, 236, "blue", True, FOND)
-        ecrire(900, 236, "Capturable", 17, ancrage="w")
-        dessine_pion(860, 292, "blue", False, FOND)
-        ecrire(900, 292, "Non capturable", 17, TEXTE_SECONDAIRE, ancrage="w")
-
-        symboles = ["Triangle", "Carré", "Losange", "Étoile", "Croix", "Barres", "Hexagone"]
-        for i, nom in enumerate(symboles):
-            x = 160 + i*130
-            dessine_pion(x, 500, COULEURS[i], True, FOND)
-            ecrire(x, 546, nom, 16, TEXTE_SECONDAIRE, ancrage="center")
-
-    elif page == 2:
-        exemples = [
-            (104, "Triplette : 1 point", ["yellow", "yellow", "yellow"]),
-            (214, "3e jeton en 5e place : 2 points", ["yellow", "blue", "yellow", "green", "yellow"])
-        ]
-        for y, legende, jetons in exemples:
-            ecrire(700, y, legende, 16, TEXTE_SECONDAIRE)
-            for i in range(TAILLE_RATELIER):
-                x = 700 + i*64
-                panneau(x, y + 28, x + 58, y + 86)
-                if i < len(jetons):
-                    disque(x + 29, y + 57, 22, TEINTES[jetons[i]], PANNEAU)
-                    symbole(jetons[i], x + 29, y + 57, 10, FOND)
-
-
 def afficher_page_regles():
     """
     Sert a afficher les règles du jeu PICKTOK (REGLES), réparties sur trois pages.
@@ -342,28 +293,30 @@ def afficher_page_regles():
 
     while True:
         nouvelle_page("Règles du jeu")
-        y = 100
-        for titre, lignes in REGLES[page - 1]:
-            ecrire(110, y, titre, 20, ACCENT, police=POLICE_TITRE)
-            y += 32
-            for phrase in lignes:
-                ecrire(110, y, phrase, 17)
-                y += 26
-            y += 18
-        dessiner_exemples(page)
+        afficher_image(0, 0, f"regles_{page}")  # les illustrations
+        for titre, position, lignes in REGLES[page - 1]:
+            intertitre(*position, titre)
+            for x, y, phrase in lignes:
+                ecrire(x, y, phrase)
+        if page == 1:
+            for i, symbole in enumerate(SYMBOLES):
+                ecrire(130 + i*140, 570, symbole, ancrage="n")
 
         boutons = {"Retour": BOUTON_RETOUR}
         if page > 1:
-            boutons["Précédent"] = (30, 594, 170, 636)
+            boutons["Précédent"] = (30, 604, 180, 646)
         if page < len(REGLES):
-            boutons["Suivant"] = (930, 594, 1070, 636)
+            boutons["Suivant"] = (920, 604, 1070, 646)
         for libelle, zone in boutons.items():
             bouton(zone, libelle)
-        ecrire(LARGEUR//2, 615, f"Page {page} sur {len(REGLES)}", 17, TEXTE_SECONDAIRE,
-               ancrage="center")
+        ecrire(LARGEUR//2, 618, f"Page {page} sur {len(REGLES)}", ancrage="n")
         mise_a_jour()
 
+        affichee = perf_counter()
         choix = attendre_bouton(boutons)
+        # Les boutons restent au même endroit : le 2e clic d'un double-clic sauterait une page
+        while choix != "Retour" and perf_counter() - affichee < DOUBLE_CLIC:
+            choix = attendre_bouton(boutons)
         if choix == "Retour":
             return
         page += 1 if choix == "Suivant" else -1
@@ -375,21 +328,20 @@ def afficher_page_difficulte():
         retour "facile" , "moyen" ou "difficile" selon le bouton cliqué
         et None si l'utilisateur clique sur Retour """
     boutons = {
-        "Facile": (590, 180, 870, 240),
-        "Moyen": (590, 300, 870, 360),
-        "Difficile": (590, 420, 870, 480),
+        "Facile": (640, 180, 980, 246),
+        "Moyen": (640, 346, 980, 412),
+        "Difficile": (640, 512, 980, 578),
         "Retour": BOUTON_RETOUR
     }
-    nouvelle_page("Choisir la difficulté")
+    nouvelle_page("Difficulté")
     for libelle, zone in boutons.items():
         bouton(zone, libelle)
 
-    # Boutons à droite du menu et du plateau : un double-clic n'y choisit rien.
+    # Boutons à l'écart de ceux du menu et du plateau : un double-clic n'y choisit rien.
     # Rappel des réglages de tirer_plateau, dans plateau.py
-    for y, cases_noires, nb_couleurs in ((180, 20, 5), (300, 23, 6), (420, 26, 7)):
-        ecrire(230, y, f"{cases_noires} cases noires, {nb_couleurs} couleurs", 17, TEXTE_SECONDAIRE)
-        for i in range(nb_couleurs):
-            dessine_pion(246 + i*42, y + 45, COULEURS[i], False, FOND)
+    for y, cases_noires, nb_couleurs in ((178, 20, 5), (344, 23, 6), (510, 26, 7)):
+        ecrire(214, y, f"{cases_noires} cases sans jeton")
+        ecrire(214, y + 28, f"{nb_couleurs} couleurs")
     mise_a_jour()
 
     choix = attendre_bouton(boutons)

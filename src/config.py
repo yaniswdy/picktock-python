@@ -4,6 +4,7 @@ from pathlib import Path
 # y sont toujours créés, quel que soit le dossier depuis lequel on lance le jeu.
 DOSSIER_JEU = Path(__file__).resolve().parent
 FICHIER_JOUEURS = DOSSIER_JEU / "player.json"
+DOSSIER_IMAGES = DOSSIER_JEU / "images"  # fabriquées par outils/generer_images.py
 
 
 def chemin_sauvegarde(mode):
@@ -26,37 +27,29 @@ COLONNES = 8
 TAILLE_CASE = 60
 OFFSETX = 30
 OFFSETY = 30
-DELTA = 2
 
 TAILLE_RATELIER = 5
-TAILLE_CASE_RATELIER = 96
-ECART_RATELIER = 106  # distance entre les bords gauches de deux emplacements
-OFFSETX_RATELIER = 550
-OFFSETY_RATELIER = 294
+ECART_RATELIER = 99  # distance entre les bords gauches de deux jetons sur l'aiguille
+OFFSETX_RATELIER = 566
+OFFSETY_RATELIER = 112
 
 # Noms enregistrés dans les sauvegardes : ne pas les modifier.
 COULEURS = ["red", "blue", "green", "yellow", "orange", "grey", "purple"]
 DIFFICULTES = ["facile", "moyen", "difficile"]
 
 # Couleurs affichées
-FOND = "#1c1329"
-PANNEAU = "#33254a"
-CASE_VIDEE = "#261b38"
-TRAIT = "#4a3868"
-TEXTE = "#fbf7ff"
-TEXTE_SECONDAIRE = "#b9abd1"
-ACCENT = "#ffd84d"
-DANGER = "#ff6f61"
+PRUNE = "#54132f"
+ECRU = "#fff1e4"
 TEINTES = {
-    "red": "#ff6f61",
-    "blue": "#5cb3ff",
-    "green": "#4fd18b",
-    "yellow": "#ffd84d",
-    "orange": "#ff9f45",
-    "grey": "#cfcbd8",
-    "purple": "#c99bff"
+    "red": "#ff5d4d",
+    "blue": "#4ba6f2",
+    "green": "#36bb70",
+    "yellow": "#fcce24",
+    "orange": "#ff8f2c",
+    "grey": "#b9c1ca",
+    "purple": "#b482f2"
 }
 
-# Si ces polices n'existent pas (Linux, macOS), Tk les remplace tout seul.
+# Police des textes que l'alphabet du jeu ne sait pas écrire (pseudo en japonais...).
+# Si elle n'existe pas (Linux, macOS), Tk la remplace tout seul.
 POLICE = "Segoe UI"
-POLICE_TITRE = "Segoe UI Semibold"

@@ -20,8 +20,8 @@ def verifier_classement_vide(menu, ecran):
     """Titre, message de liste vide, aucune ligne de score ; « Retour » quitte la page."""
     ecran.evenements = deque([clic("Retour")])
     menu.afficher_classement_solo()
-    assert "Les dix meilleurs scores" in ecran.chaines
-    assert set(ecran.chaines) - {"Les dix meilleurs scores", "Retour"}, "aucun message de liste vide"
+    assert "Classement" in ecran.chaines
+    assert set(ecran.chaines) - {"Classement", "Retour"}, "aucun message de liste vide"
     assert not any(re.search(r"\d+ points?$", t) for t in ecran.chaines)
     assert not any("joueur_a" in t for t in ecran.chaines)
 
